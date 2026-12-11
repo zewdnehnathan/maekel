@@ -1385,5 +1385,46 @@
   "eventsPhotos": "Photos",
   "eventsAddPhoto": "Add at least one photo.",
   "eventsMaxPhotos": "Max 8 photos.",
-  "eventsPhotosOptional": "Photos (optional, up to 8)"
+  "eventsPhotosOptional": "Photos (optional, up to 8)",
+  "placeAkakiKaliti": "Akaki Kaliti",
+  "placeKolfeKeranyo": "Kolfe Keranyo",
+  "marketPostedOn": "Posted on {date}",
+  "@marketPostedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "marketNoSellerRatings": "No ratings yet",
+  "marketSellerRating": "{average} out of 5 ({count, plural, one{1 rating} other{{count} ratings}})",
+  "@marketSellerRating": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "marketRateSeller": "Rate seller",
+  "marketEditSellerRating": "Edit your rating ({stars}/5)",
+  "@marketEditSellerRating": {
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
+  "marketRatingStars": "{stars, plural, one{1 star} other{{stars} stars}}",
+  "@marketRatingStars": {
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
+  "marketRatingUnavailable": "Retry loading ratings",
+  "marketRatingSaveFailed": "Could not save your rating. Try again."
 }

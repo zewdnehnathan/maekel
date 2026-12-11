@@ -2256,4 +2256,54 @@ class AppLocalizationsOm extends AppLocalizations {
 
   @override
   String get eventsPhotosOptional => 'Suuraawwan (filannoo, hanga 8)';
+
+  @override
+  String get placeAkakiKaliti => 'Akaki Kaliti';
+
+  @override
+  String get placeKolfeKeranyo => 'Kolfe Keranyo';
+
+  @override
+  String marketPostedOn(String date) {
+    return 'Posted on $date';
+  }
+
+  @override
+  String get marketNoSellerRatings => 'No ratings yet';
+
+  @override
+  String marketSellerRating(String average, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ratings',
+      one: '1 rating',
+    );
+    return '$average out of 5 ($_temp0)';
+  }
+
+  @override
+  String get marketRateSeller => 'Rate seller';
+
+  @override
+  String marketEditSellerRating(int stars) {
+    return 'Edit your rating ($stars/5)';
+  }
+
+  @override
+  String marketRatingStars(int stars) {
+    String _temp0 = intl.Intl.pluralLogic(
+      stars,
+      locale: localeName,
+      other: '$stars stars',
+      one: '1 star',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get marketRatingUnavailable => 'Retry loading ratings';
+
+  @override
+  String get marketRatingSaveFailed => 'Could not save your rating. Try again.';
 }

@@ -39,6 +39,13 @@ async function boot() {
       suspended BOOLEAN NOT NULL DEFAULT FALSE
     )`,
     `ALTER TABLE sellers ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT FALSE`,
+    `CREATE TABLE IF NOT EXISTS seller_ratings (
+      seller_id UUID NOT NULL REFERENCES sellers(id) ON DELETE CASCADE,
+      buyer_id UUID NOT NULL,
+      stars INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      PRIMARY KEY (seller_id, buyer_id),
+      CHECK (seller_id <> buyer_id)
+    )`,
     `CREATE TABLE IF NOT EXISTS ads (
       id UUID PRIMARY KEY,
       seller_id UUID NOT NULL,
@@ -154,6 +161,41 @@ async function boot() {
     return mapSeller(res.rows[0]);
   });
 
+  app.get('/v1/market/sellers/:id/rating', async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const viewerId = req.headers.authorization ? requireAuth(req).sub : null;
+    const result = await pool.query(
+      `SELECT AVG(r.stars)::float8 AS average, COUNT(r.stars)::int AS count,
+              MAX(r.stars) FILTER (WHERE r.buyer_id = $2) AS "myStars"
+       FROM sellers s
+       LEFT JOIN seller_ratings r ON r.seller_id = s.id
+       WHERE s.id = $1 AND s.suspended = FALSE
+       GROUP BY s.id`,
+      [id, viewerId],
+    );
+    if (!result.rowCount) throw new AppError('Seller not found', 404, 'not_found');
+    return result.rows[0];
+  });
+
+  app.put('/v1/market/sellers/:id/rating', async (req, reply) => {
+    const { sub: buyerId } = requireAuth(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { stars } = z.object({ stars: z.number().int().min(1).max(5) }).parse(req.body);
+    if (buyerId === id) throw new AppError('Cannot rate yourself', 403, 'self_rating');
+
+    const result = await pool.query(
+      `INSERT INTO seller_ratings (seller_id, buyer_id, stars)
+       SELECT s.id, $2, $3 FROM sellers s
+       WHERE s.id = $1 AND s.suspended = FALSE AND EXISTS (
+         SELECT 1 FROM ads WHERE seller_id = s.id AND status = 'approved'
+       )
+       ON CONFLICT (seller_id, buyer_id) DO UPDATE SET stars = EXCLUDED.stars`,
+      [id, buyerId, stars],
+    );
+    if (!result.rowCount) throw new AppError('Seller unavailable', 404, 'not_found');
+    return reply.code(204).send();
+  });
+
   app.get('/v1/market/me/seller', async (req) => {
     const user = requireAuth(req);
     const seller = await ensureSeller(user.sub, user.phone);
@@ -242,6 +284,8 @@ async function boot() {
         'Yeka',
         'Lideta',
         'Nifas Silk',
+        'Akaki Kaliti',
+        'Kolfe Keranyo',
         'Addis Ketema',
         'Arada',
         'Gulele',

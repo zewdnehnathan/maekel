@@ -65,6 +65,14 @@ class MarketSeller {
   }
 }
 
+class MarketSellerRating {
+  const MarketSellerRating({required this.count, this.average, this.myStars});
+
+  final int count;
+  final double? average;
+  final int? myStars;
+}
+
 class SellerNotification {
   const SellerNotification({
     required this.id,

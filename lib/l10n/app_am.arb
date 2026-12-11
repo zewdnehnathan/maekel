@@ -663,5 +663,15 @@
   "eventsCheckedInAtDoor": "በር {door}",
   "eventsComplete": "ዝግጅቱን ጨርስ",
   "eventsCompleteConfirm": "ይህን ዝግጅት እንደተጠናቀቀ ምልክት ማድረግ? ከአሳሽ ዝርዝር ይወጣል።",
-  "eventsCompleted": "ዝግጅቱ እንደተጠናቀቀ ተመዝግቧል"
+  "eventsCompleted": "ዝግጅቱ እንደተጠናቀቀ ተመዝግቧል",
+  "placeAkakiKaliti": "አቃቂ ቃሊቲ",
+  "placeKolfeKeranyo": "ኮልፌ ቀራኒዮ",
+  "marketPostedOn": "የተለጠፈበት ቀን፡ {date}",
+  "marketNoSellerRatings": "እስካሁን ደረጃ አልተሰጠም",
+  "marketSellerRating": "{average} ከ5 ({count} ግምገማዎች)",
+  "marketRateSeller": "ለሻጩ ደረጃ ይስጡ",
+  "marketEditSellerRating": "የሰጡትን ደረጃ ያስተካክሉ ({stars}/5)",
+  "marketRatingStars": "{stars} ኮከብ",
+  "marketRatingUnavailable": "ግምገማዎችን እንደገና ለመጫን ይሞክሩ",
+  "marketRatingSaveFailed": "የሰጡትን ደረጃ ማስቀመጥ አልተቻለም። እንደገና ይሞክሩ።"
 }

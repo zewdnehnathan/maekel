@@ -84,6 +84,12 @@ final marketSellerProvider = Provider.family<MarketSeller?, String>((ref, id) {
   return ref.watch(marketRepositoryProvider).getSeller(id);
 });
 
+final marketSellerRatingProvider = FutureProvider.autoDispose
+    .family<MarketSellerRating, String>((ref, id) {
+      final buyerId = ref.watch(marketUserIdProvider);
+      return ref.watch(marketRepositoryProvider).getSellerRating(id, buyerId);
+    });
+
 final myAdsProvider = Provider<List<MarketAd>>((ref) {
   ref.watch(marketChangeTickProvider);
   final userId = ref.watch(marketUserIdProvider);

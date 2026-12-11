@@ -105,9 +105,16 @@ class AdCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${localizedPlace(AppLocalizations.of(context)!, ad.subcity)} · ${ad.condition.localized(AppLocalizations.of(context)!)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontSize: 12,
                           ),
+                    ),
+                    Text(
+                      MaterialLocalizations.of(context)
+                          .formatCompactDate(ad.createdAt.toLocal()),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),

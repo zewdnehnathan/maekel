@@ -2201,4 +2201,42 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get eventsPhotosOptional => 'ፎቶዎች (አማራጭ፣ እስከ 8)';
+
+  @override
+  String get placeAkakiKaliti => 'አቃቂ ቃሊቲ';
+
+  @override
+  String get placeKolfeKeranyo => 'ኮልፌ ቀራኒዮ';
+
+  @override
+  String marketPostedOn(String date) {
+    return 'የተለጠፈበት ቀን፡ $date';
+  }
+
+  @override
+  String get marketNoSellerRatings => 'እስካሁን ደረጃ አልተሰጠም';
+
+  @override
+  String marketSellerRating(String average, int count) {
+    return '$average ከ5 ($count ግምገማዎች)';
+  }
+
+  @override
+  String get marketRateSeller => 'ለሻጩ ደረጃ ይስጡ';
+
+  @override
+  String marketEditSellerRating(int stars) {
+    return 'የሰጡትን ደረጃ ያስተካክሉ ($stars/5)';
+  }
+
+  @override
+  String marketRatingStars(int stars) {
+    return '$stars ኮከብ';
+  }
+
+  @override
+  String get marketRatingUnavailable => 'ግምገማዎችን እንደገና ለመጫን ይሞክሩ';
+
+  @override
+  String get marketRatingSaveFailed => 'የሰጡትን ደረጃ ማስቀመጥ አልተቻለም። እንደገና ይሞክሩ።';
 }

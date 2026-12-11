@@ -8,6 +8,7 @@ String localizedPlace(AppLocalizations l10n, String raw) {
   return switch (key) {
     'Addis Ababa' => l10n.placeAddisAbaba,
     'Addis Ketema' => l10n.placeAddisKetema,
+    'Akaki Kaliti' => l10n.placeAkakiKaliti,
     'Arada' => l10n.placeArada,
     'Bole' => l10n.placeBole,
     'Bole Airport' => l10n.placeBoleAirport,
@@ -17,6 +18,7 @@ String localizedPlace(AppLocalizations l10n, String raw) {
     'Gulele' => l10n.placeGulele,
     'Kazanchis' => l10n.placeKazanchis,
     'Kirkos' => l10n.placeKirkos,
+    'Kolfe Keranyo' => l10n.placeKolfeKeranyo,
     'Lideta' => l10n.placeLideta,
     'Mexico Square' => l10n.placeMexicoSquare,
     'Nifas Silk' => l10n.placeNifasSilk,

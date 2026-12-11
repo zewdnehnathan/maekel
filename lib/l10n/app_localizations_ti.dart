@@ -100,16 +100,16 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketTitle => 'ዕዳጋ';
 
   @override
-  String get marketBrowse => 'ዝርዝሮችን ያስሱ';
+  String get marketBrowse => 'መወዓውዒታት ርአ';
 
   @override
-  String get marketSell => 'ያሽጡ';
+  String get marketSell => 'ኣቕሓ ሽይጥ';
 
   @override
-  String get marketStubBody => 'ለአዲስ አበባ የተመደበ ገበያ።';
+  String get marketStubBody => 'ናይ ኣዲስ ኣበባ መወዓውዒታት።';
 
   @override
-  String get marketSellStubBody => 'በፎቶ እና በብር ዋጋ ማስታወቂያ ይፍጠሩ።';
+  String get marketSellStubBody => 'ስእልታትን ዋጋ ብብርን ዘለዎ መወዓውዒ ፍጠር።';
 
   @override
   String get foodTitle => 'መግቢ';
@@ -160,16 +160,16 @@ class AppLocalizationsTi extends AppLocalizations {
   String get save => 'ኣቐምጥ';
 
   @override
-  String get edit => 'አርትዕ';
+  String get edit => 'ኣስተኻኽል';
 
   @override
-  String get delete => 'ሰርዝ';
+  String get delete => 'ደምስስ';
 
   @override
   String get open => 'ክፈት';
 
   @override
-  String get submit => 'ላክ';
+  String get submit => 'ኣቕርብ';
 
   @override
   String get approve => 'ኣጽድቕ';
@@ -178,16 +178,16 @@ class AppLocalizationsTi extends AppLocalizations {
   String get reject => 'ነጸግ';
 
   @override
-  String get clear => 'አጽዳ';
+  String get clear => 'ኣጥፍእ';
 
   @override
   String get apply => 'ተግብር';
 
   @override
-  String get add => 'ጨምር';
+  String get add => 'ወስኽ';
 
   @override
-  String get dismiss => 'ዝጋ';
+  String get dismiss => 'ዕጸው';
 
   @override
   String get keep => 'አቆይ';
@@ -226,7 +226,7 @@ class AppLocalizationsTi extends AppLocalizations {
   String get no => 'ኣይኮነን';
 
   @override
-  String get all => 'ሁሉም';
+  String get all => 'ኩሉ';
 
   @override
   String get qty => 'ብዛት';
@@ -235,13 +235,13 @@ class AppLocalizationsTi extends AppLocalizations {
   String get details => 'ዝርዝሮች';
 
   @override
-  String get photos => 'ፎቶዎች';
+  String get photos => 'ስእልታት';
 
   @override
   String get cover => 'ሽፋን';
 
   @override
-  String get gallery => 'ጋለሪ';
+  String get gallery => 'ማህደር ስእልታት';
 
   @override
   String get camera => 'ካሜራ';
@@ -410,201 +410,201 @@ class AppLocalizationsTi extends AppLocalizations {
   }
 
   @override
-  String get marketSellAction => 'ሽጥ';
+  String get marketSellAction => 'ሽይጥ';
 
   @override
-  String get marketSubtitle => 'በአዲስ አበባ ይግዙና ይሽጡ';
+  String get marketSubtitle => 'ኣብ ኣዲስ ኣበባ ዓድግን ሽይጥን';
 
   @override
-  String get marketBlurb => 'በቻት የተደገፈ ገበያ። ከመክፈልዎ በፊት ይመልከቱ።';
+  String get marketBlurb => 'መወዓውዒታትን ዕላልን። ቅድሚ ምኽፋልካ መርምር።';
 
   @override
-  String get marketSearchHint => 'ስልኮች፣ መኪኖች፣ የቤት ዕቃዎች…';
+  String get marketSearchHint => 'ስልክታት፡ መካይን፡ ኣቕሑ ገዛ ድለ…';
 
   @override
-  String get marketCategories => 'ምድቦች';
+  String get marketCategories => 'ምድባት';
 
   @override
-  String get marketNearYou => 'በአቅራቢያዎ';
+  String get marketNearYou => 'ኣብ ቀረባኻ';
 
   @override
   String marketAdsCount(int count) {
-    return '$count ማስታወቂያዎች';
+    return '$count መወዓውዒታት';
   }
 
   @override
-  String get marketNoMatch => 'ምንም አልተገኘም። ሌላ አካባቢ ይሞክሩ ወይም ማጣሪያዎችን ያጽዱ።';
+  String get marketNoMatch => 'ዝሰማማዕ መወዓውዒ የለን። ካልእ ከባቢ ምረጽ ወይ መጻረዪታት ኣጥፍእ።';
 
   @override
-  String get marketAllAreas => 'ሁሉም አካባቢዎች';
+  String get marketAllAreas => 'ኩሎም ከባቢታት';
 
   @override
-  String get marketCondition => 'ሁኔታ';
+  String get marketCondition => 'ኩነታት';
 
   @override
-  String get marketAnyCondition => 'ማንኛውም ሁኔታ';
+  String get marketAnyCondition => 'ዝኾነ ኩነታት';
 
   @override
-  String get marketPriceRange => 'የዋጋ ክልል';
+  String get marketPriceRange => 'ክልል ዋጋ';
 
   @override
-  String get marketPriceRangeEtb => 'የዋጋ ክልል (ብር)';
+  String get marketPriceRangeEtb => 'ክልል ዋጋ (ብር)';
 
   @override
-  String get marketMinimum => 'ዝቅተኛ';
+  String get marketMinimum => 'ዝተሓተ';
 
   @override
-  String get marketMaximum => 'ከፍተኛ';
+  String get marketMaximum => 'ዝለዓለ';
 
   @override
-  String get marketMinMaxError => 'ዝቅተኛ ከከፍተኛ መብለጥ አይችልም።';
+  String get marketMinMaxError => 'ዝተሓተ ዋጋ ካብ ዝለዓለ ክዓቢ ኣይክእልን።';
 
   @override
-  String get marketSortNewest => 'አዲስ';
+  String get marketSortNewest => 'ዝሓደሰ';
 
   @override
-  String get marketSortPriceLow => 'ዋጋ፡ ዝቅተኛ ወደ ከፍተኛ';
+  String get marketSortPriceLow => 'ዋጋ፡ ካብ ዝተሓተ ናብ ዝለዓለ';
 
   @override
-  String get marketSortPriceHigh => 'ዋጋ፡ ከፍተኛ ወደ ዝቅተኛ';
+  String get marketSortPriceHigh => 'ዋጋ፡ ካብ ዝለዓለ ናብ ዝተሓተ';
 
   @override
-  String get marketAdNotFound => 'ማስታወቂያ አልተገኘም';
+  String get marketAdNotFound => 'መወዓውዒ ኣይተረኽበን';
 
   @override
-  String get marketSeller => 'ሻጭ';
+  String get marketSeller => 'ሸያጢ';
 
   @override
-  String get marketChatSeller => 'ከሻጭ ጋር ቻት';
+  String get marketChatSeller => 'ምስ ሸያጢ ተዛረብ';
 
   @override
-  String get marketCallSeller => 'ሻጭን ደውል';
+  String get marketCallSeller => 'ናብ ሸያጢ ደውል';
 
   @override
-  String get marketSellerHidPhone => 'ሻጩ ስልኩን ደብቋል። ቻት ይጠቀሙ።';
+  String get marketSellerHidPhone => 'ሸያጢ ቁጽሪ ስልኩ ሓቢኡ። ብዕላል ተራኸብ።';
 
   @override
-  String get marketYourListing => 'ይህ የእርስዎ ዝርዝር ነው።';
+  String get marketYourListing => 'እዚ መወዓውዒኻ እዩ።';
 
   @override
-  String get marketEditListing => 'ዝርዝር አርትዕ';
+  String get marketEditListing => 'መወዓውዒ ኣስተኻኽል';
 
   @override
-  String get marketReportListing => 'ዝርዝር ሪፖርት';
+  String get marketReportListing => 'መወዓውዒ ሓብር';
 
   @override
-  String get marketReportSent => 'ሪፖርት ወደ ኦፕስ ተልኳል።';
+  String get marketReportSent => 'ጸብጻብ ናብ ኣመሓደርቲ ተላኢኹ።';
 
   @override
-  String get marketNoAdsInCategory => 'በዚህ ምድብ እስካሁን ማስታወቂያ የለም።';
+  String get marketNoAdsInCategory => 'ኣብዚ ምድብ ክሳብ ሕጂ መወዓውዒ የለን።';
 
   @override
-  String get marketNoFavorites => 'የተቀመጠ ማስታወቂያ የለም።';
+  String get marketNoFavorites => 'ዝተቐመጠ መወዓውዒ የለን።';
 
   @override
-  String get marketNoChats => 'ቻት የለም። ማስታወቂያ ክፈቱና ቻት ይጫኑ።';
+  String get marketNoChats => 'ክሳብ ሕጂ ዕላል የለን። መወዓውዒ ከፊትካ ዕላል ጠውቕ።';
 
   @override
-  String get marketShowPhone => 'ስልክ በማስታወቂያ ላይ አሳይ';
+  String get marketShowPhone => 'ቁጽሪ ስልኪ ኣብ መወዓውዒታት ኣርኢ';
 
   @override
-  String get marketNoAdsYet => 'እስካሁን ማስታወቂያ የለም';
+  String get marketNoAdsYet => 'ክሳብ ሕጂ መወዓውዒ የለን';
 
   @override
-  String get marketPostSomething => 'በአዲስ አበባ ለመሸጥ ይለጥፉ።';
+  String get marketPostSomething => 'ኣብ ኣዲስ ኣበባ ንመሸጣ መወዓውዒ ለጥፍ።';
 
   @override
-  String get marketSellNow => 'አሁን ሽጥ';
+  String get marketSellNow => 'ሕጂ ሽይጥ';
 
   @override
-  String get marketMarkSold => 'ተሽጧል ምልክት';
+  String get marketMarkSold => 'ከም ዝተሸጠ ምልክት ግበር';
 
   @override
-  String get marketBeforeContact => 'ከመገናኘትዎ በፊት';
+  String get marketBeforeContact => 'ቅድሚ ምርኻብካ';
 
   @override
-  String get marketIUnderstand => 'ተረድቻለሁ';
+  String get marketIUnderstand => 'ተረዲኡኒ';
 
   @override
-  String get marketMaxPhotos => 'ከፍተኛ 8 ፎቶዎች።';
+  String get marketMaxPhotos => 'ክሳብ 8 ስእልታት።';
 
   @override
-  String get marketPickCategoryArea => 'ምድብና አካባቢ ይምረጡ።';
+  String get marketPickCategoryArea => 'ምድብን ከባቢን ምረጽ።';
 
   @override
-  String get marketAddPhoto => 'ቢያንስ አንድ ፎቶ ያክሉ።';
+  String get marketAddPhoto => 'እንተወሓደ ሓደ ስእሊ ወስኽ።';
 
   @override
-  String get marketKeyDetails => 'ቁልፍ ዝርዝሮች';
+  String get marketKeyDetails => 'ቀንዲ ዝርዝራት';
 
   @override
   String marketOpsPending(int count) {
-    return 'በመጠባበቅ ላይ ($count)';
+    return 'ገምጋም ዝጽበዩ መወዓውዒታት ($count)';
   }
 
   @override
-  String get marketOpsQueueEmpty => 'ወረፋ ባዶ — የሚገመገም የለም።';
+  String get marketOpsQueueEmpty => 'ንገምጋም ዝጽበ መወዓውዒ የለን።';
 
   @override
   String marketOpsReports(int count) {
-    return 'ክፍት ሪፖርቶች ($count)';
+    return 'ክፉታት ጸብጻባት ($count)';
   }
 
   @override
-  String get marketOpsNoReports => 'ክፍት ሪፖርት የለም።';
+  String get marketOpsNoReports => 'ክፉት ጸብጻብ የለን።';
 
   @override
   String marketOpsCategories(int count) {
-    return 'የምድብ ቅንብር ($count)';
+    return 'ቅጥዕታት ምድባት ($count)';
   }
 
   @override
-  String get marketOpsNoCategories => 'ምድብ የለም። ለመሸጥ የመጀመሪያውን ያክሉ።';
+  String get marketOpsNoCategories => 'ምድብ የለን። መሸጣ ንምጅማር ምድብ ወስኽ።';
 
   @override
-  String get marketOpsLimits => 'ገደቦች';
+  String get marketOpsLimits => 'ገደባት';
 
   @override
-  String get marketOpsSuspendSeller => 'ሻጭ አንሳ';
+  String get marketOpsSuspendSeller => 'ንሸያጢ ኣግድ';
 
   @override
-  String get marketOpsUnpublish => 'ከሕትመት አውጣ';
+  String get marketOpsUnpublish => 'ካብ ህዝባዊ ምርኢት ኣውጽእ';
 
   @override
-  String get marketOpsSuspend => 'አንሳ';
+  String get marketOpsSuspend => 'ኣግድ';
 
   @override
-  String get marketOpsOpenAd => 'ማስታወቂያ ክፈት';
+  String get marketOpsOpenAd => 'መወዓውዒ ክፈት';
 
   @override
-  String get marketOpsRejectAd => 'ማስታወቂያ ውድቅ';
+  String get marketOpsRejectAd => 'መወዓውዒ ነጽግ';
 
   @override
-  String get marketOpsAddCategory => 'ምድብ አክል';
+  String get marketOpsAddCategory => 'ምድብ ወስኽ';
 
   @override
-  String get marketOpsMaxFreeAds => 'ከፍተኛ ነፃ ንቁ ማስታወቂያዎች';
+  String get marketOpsMaxFreeAds => 'ዝለዓለ ብዝሒ ንጡፋት ነጻ መወዓውዒታት';
 
   @override
   String marketOpsSuspendedSellers(int count) {
-    return 'Suspended sellers ($count)';
+    return 'ዝተኣገዱ ሸየጥቲ ($count)';
   }
 
   @override
-  String get marketOpsNoSuspended => 'No suspended sellers.';
+  String get marketOpsNoSuspended => 'ዝተኣገደ ሸያጢ የለን።';
 
   @override
-  String get marketOpsReinstateSeller => 'Reinstate';
+  String get marketOpsReinstateSeller => 'እገዳ ኣልዕል';
 
   @override
-  String get marketAllCategories => 'All';
+  String get marketAllCategories => 'ኩሎም';
 
   @override
-  String get marketShowPhoneNumber => 'Show number';
+  String get marketShowPhoneNumber => 'ቁጽሪ ኣርኢ';
 
   @override
   String marketSellerPhone(String phone) {
-    return 'Phone: $phone';
+    return 'ስልኪ፡ $phone';
   }
 
   @override
@@ -1124,45 +1124,45 @@ class AppLocalizationsTi extends AppLocalizations {
   }
 
   @override
-  String get marketConditionNew => 'አዲስ';
+  String get marketConditionNew => 'ሓድሽ';
 
   @override
-  String get marketConditionUsed => 'ያገለገለ';
+  String get marketConditionUsed => 'ዘገልገለ';
 
   @override
-  String get marketConditionRefurbished => 'ታድሷል';
+  String get marketConditionRefurbished => 'ዝተሓደሰ';
 
   @override
-  String get marketStatusPending => 'በመጠባበቅ ላይ';
+  String get marketStatusPending => 'ገምጋም ይጽበ';
 
   @override
-  String get marketStatusActive => 'ንቁ';
+  String get marketStatusActive => 'ንጡፍ';
 
   @override
-  String get marketStatusDeclined => 'ውድቅ';
+  String get marketStatusDeclined => 'ተነጺጉ';
 
   @override
-  String get marketStatusSold => 'ተሽጧል';
+  String get marketStatusSold => 'ተሸይጡ';
 
   @override
   String get marketNavBrowse => 'ዳህስስ';
 
   @override
-  String get marketNavMyAds => 'የእኔ ማስታወቂያዎች';
+  String get marketNavMyAds => 'መወዓውዒታተይ';
 
   @override
-  String get marketNavSaved => 'የተቀመጡ';
+  String get marketNavSaved => 'ዝተቐመጡ';
 
   @override
-  String get marketNavChats => 'ቻቶች';
+  String get marketNavChats => 'ዕላላት';
 
   @override
   String get marketSafetyBody =>
-      'በሕዝብ ቦታ ይገናኙ። ከመክፈልዎ በፊት ይመልከቱ። ለማያውቁ ሰዎች ተቀማጭ አይላኩ። የመአከል ሰራተኞች በቻት ክፍያ አይጠይቁም።';
+      'ኣብ ህዝባዊ ቦታ ተራኸቡ። ቅድሚ ምኽፋልኩም መርምሩ። ንዘይትፈልጥዎም ሰባት ቅድመ ክፍሊት ኣይትስደዱ። ሰራሕተኛታት መኣከል ብዕላል ክፍሊት ኣይሓቱን እዮም።';
 
   @override
   String get marketSafetyShort =>
-      'ደህንነት፡ በሕዝብ ይገናኙ። ከመክፈል በፊት ይመልከቱ። ተቀማጭ አይላኩ።';
+      'ድሕነት፡ ኣብ ህዝባዊ ቦታ ተራኸቡ። ቅድሚ ምኽፋልኩም መርምሩ። ቅድመ ክፍሊት ኣይትስደዱ።';
 
   @override
   String marketPriceEtb(String amount) {
@@ -1183,10 +1183,10 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketCategoryTitle => 'ምድብ';
 
   @override
-  String get marketChatTitle => 'ቻት';
+  String get marketChatTitle => 'ዕላል';
 
   @override
-  String get marketFavoritesTitle => 'ተወዳጆች';
+  String get marketFavoritesTitle => 'ዝተፈተዉ';
 
   @override
   String get foodStatusPlaced => 'ተልኳል';
@@ -1461,7 +1461,7 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketAdd => 'ውስኽ';
 
   @override
-  String get marketOpsQueueTooltip => 'ሪጋ ኦፕስ';
+  String get marketOpsQueueTooltip => 'ናይ ገምጋም መስርዕ';
 
   @override
   String foodAssignOwner(String name) {
@@ -1517,17 +1517,17 @@ class AppLocalizationsTi extends AppLocalizations {
 
   @override
   String marketPriceRangeMinMax(Object min, Object max) {
-    return 'ኢቲቢ __ፒኤች0__–__ፒኤች1__';
+    return '$min–$max ብር';
   }
 
   @override
   String marketPriceRangeMinPlus(Object min) {
-    return 'ኢቲቢ __ፒኤች0__+';
+    return '$min+ ብር';
   }
 
   @override
   String marketPriceRangeUpTo(Object max) {
-    return 'ክሳብ ኢቲቢ $max';
+    return 'ክሳብ $max ብር';
   }
 
   @override
@@ -1552,7 +1552,7 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketCatFashion => 'ፋሽን';
 
   @override
-  String get marketEditAd => 'ኣድ ኣርትዕ';
+  String get marketEditAd => 'መወዓውዒ ኣስተኻኽል';
 
   @override
   String get marketCover => 'ሽፋን';
@@ -1577,7 +1577,7 @@ class AppLocalizationsTi extends AppLocalizations {
 
   @override
   String marketMinChars(int count) {
-    return 'ትሕቲ $count ፊደላት';
+    return 'እንተወሓደ $count ፊደላት';
   }
 
   @override
@@ -1599,31 +1599,31 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketSpecGeneric => 'ስፔክ';
 
   @override
-  String get marketSpecHintPhones => 'ለምሳሌ 128GB';
+  String get marketSpecHintPhones => 'ንኣብነት 128 ጊባ';
 
   @override
-  String get marketSpecHintVehicles => 'ለምሳሌ 2019';
+  String get marketSpecHintVehicles => 'ንኣብነት 2019';
 
   @override
-  String get marketSpecHintProperty => 'ለምሳሌ ኪራይ / ሽያጭ';
+  String get marketSpecHintProperty => 'ንኣብነት ክራይ / መሸጣ';
 
   @override
-  String get marketSpecHintElectronics => 'ለምሳሌ 55 ኢንች';
+  String get marketSpecHintElectronics => 'ንኣብነት 55 ኢንች';
 
   @override
-  String get marketSpecHintGeneric => 'ዋና መግለጫ';
+  String get marketSpecHintGeneric => 'ቀንዲ መግለጺ';
 
   @override
-  String get marketExtraDetailName => 'ተጨማሪ ዝርዝር ስም';
+  String get marketExtraDetailName => 'ስም ተወሳኺ ዝርዝር';
 
   @override
-  String get marketExtraDetailHint => 'ለምሳሌ ቀለም';
+  String get marketExtraDetailHint => 'ንኣብነት ሕብሪ';
 
   @override
-  String get marketExtraValue => 'ዋጋ/እሴት';
+  String get marketExtraValue => 'ዋጋ ወይ መግለጺ';
 
   @override
-  String get marketExtraValueHint => 'ለምሳሌ ጥቁር';
+  String get marketExtraValueHint => 'ንኣብነት ጸሊም';
 
   @override
   String get marketFieldSubcity => 'ክፍለ ከተማ';
@@ -1635,28 +1635,29 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketSubmitting => 'ምቕራብ...';
 
   @override
-  String get marketSaveResubmit => 'Save & ዳግማይ ምቕራብ';
+  String get marketSaveResubmit => 'ዓቅብን ደጊምካ ኣቕርብን';
 
   @override
-  String get marketSubmitReview => 'ንኽግምገም ኣቕርቡ።';
+  String get marketSubmitReview => 'ንገምጋም ኣቕርብ';
 
   @override
   String get marketUpdatedPending => 'ተሓዲሱ — ዳግማይ ክግምገም ይጽበ።';
 
   @override
-  String get marketSubmittedModeration => 'ንሞያሬሽን ዝቐረበ። ምስ ተገምገመ ክትሕበር ኢኻ።';
+  String get marketSubmittedModeration => 'ንገምጋም ቀሪቡ። ምስ ተገምገመ ክትሕበር ኢኻ።';
 
   @override
-  String get marketListing => 'ዝርዝር ምግባር';
+  String get marketListing => 'መወዓውዒ';
 
   @override
-  String get marketPhoneVisible => 'ኣብ መወዓውዒታትካ ዝርአ ቴለፎን (ደረጃ-ውሱን)።';
+  String get marketPhoneVisible =>
+      'ቁጽሪ ስልክኻ ኣብ መወዓውዒታትካ ይርአ። ናይ ምርኣይ ብዝሒ ገደብ ኣለዎ።';
 
   @override
   String get marketPhoneHidden => 'ስልኪ ተሓቢኡ — ዓደግቲ ዕላል ጥራይ እዮም ዝጥቀሙ።';
 
   @override
-  String get marketCallCtaBuyers => 'ንዓደግቲ ናብ CTA ደውሉ (መዓልታዊ ገደብ ይምልከት)';
+  String get marketCallCtaBuyers => 'ዓደግቲ ክድውሉ ይኽእሉ። መዓልታዊ ገደብ ኣለዎ።';
 
   @override
   String marketYourNumber(String phone) {
@@ -1692,25 +1693,25 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketDisplayName => 'ስም ምርኢት';
 
   @override
-  String get marketDisplayNameHint => 'ለምሳሌ ሕፃናት እና ልጆች';
+  String get marketDisplayNameHint => 'ንኣብነት ህጻናትን ቆልዑን';
 
   @override
-  String get marketIdOptional => 'መታወቂያ (አማራጭ)';
+  String get marketIdOptional => 'መለለዪ (ኣማራጺ)';
 
   @override
-  String get marketIdAutoHint => 'ባዶ ከሆነ ከስም በራሱ';
+  String get marketIdAutoHint => 'ባዶ እንተኾይኑ ካብ ስም ይስራሕ';
 
   @override
   String get marketIconKey => 'ምልክት መፍትሕ';
 
   @override
-  String get marketRejectReasonHint => 'ለሻጭ የሚታይ ምክንያት…';
+  String get marketRejectReasonHint => 'ንሸያጢ ዝርአ ምኽንያት…';
 
   @override
   String get marketLimitLabel => 'ገደብ (1–50)';
 
   @override
-  String get marketLimitHelper => 'በሻጭ፡ የጸደቁ + በመጠባበቅ ብዛት';
+  String get marketLimitHelper => 'ንሓደ ሸያጢ፡ ብዝሒ ዝጸደቑን ዝጽበዩን';
 
   @override
   String marketCurrentPerSeller(Object value) {
@@ -1718,17 +1719,17 @@ class AppLocalizationsTi extends AppLocalizations {
   }
 
   @override
-  String get marketOpsTitle => 'ኦፕስ';
+  String get marketOpsTitle => 'ምሕደራ ዕዳጋ';
 
   @override
-  String get marketDismissed => 'ተሰናብቷል';
+  String get marketDismissed => 'ተዓጽዩ';
 
   @override
-  String get marketSuspendedFromOps => 'ከኦፕስ ወረፋ ታግዷል';
+  String get marketSuspendedFromOps => 'ብኣመሓደርቲ ተኣጊዱ';
 
   @override
   String marketCategoryMeta(String id, String icon) {
-    return 'መታወቂያ፡ $id · አዶ፡ $icon';
+    return 'መለለዪ፡ $id · ምልክት፡ $icon';
   }
 
   @override
@@ -2202,4 +2203,42 @@ class AppLocalizationsTi extends AppLocalizations {
 
   @override
   String get eventsPhotosOptional => 'ፎቶዎች (አማራጭ፣ እስከ 8)';
+
+  @override
+  String get placeAkakiKaliti => 'ኣቃቂ ቃሊቲ';
+
+  @override
+  String get placeKolfeKeranyo => 'ኮልፈ ቀራንዮ';
+
+  @override
+  String marketPostedOn(String date) {
+    return 'ዝተለጠፈሉ ዕለት፡ $date';
+  }
+
+  @override
+  String get marketNoSellerRatings => 'ክሳብ ሕጂ ገምጋም የለን';
+
+  @override
+  String marketSellerRating(String average, int count) {
+    return '$average ካብ 5 ($count ገምጋማት)';
+  }
+
+  @override
+  String get marketRateSeller => 'ንሸያጢ ገምግም';
+
+  @override
+  String marketEditSellerRating(int stars) {
+    return 'ገምጋምካ ኣስተኻኽል ($stars/5)';
+  }
+
+  @override
+  String marketRatingStars(int stars) {
+    return '$stars ኮኾብ';
+  }
+
+  @override
+  String get marketRatingUnavailable => 'ገምጋማት ንምጽዓን ደጊምካ ፈትን';
+
+  @override
+  String get marketRatingSaveFailed => 'ገምጋምካ ክቕመጥ ኣይከኣለን። ደጊምካ ፈትን።';
 }

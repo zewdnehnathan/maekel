@@ -31,6 +31,7 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
   bool _loading = false;
   String? _revealedPhone;
   String? _loadError;
+  bool _ratingSeller = false;
 
   @override
   void initState() {
@@ -82,6 +83,13 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
     final isFavorite = favorites.contains(ad.id);
     final showPhone = seller?.showPhone == true;
     final phoneOnListing = (_revealedPhone ?? seller?.phoneE164 ?? '').trim();
+    final subcity = localizedPlace(l10n, ad.subcity);
+    final location = switch (ad.locationLabel) {
+      'Addis Ababa' => l10n.marketLocationAddis(subcity),
+      final label when label == '${ad.subcity}, Addis Ababa' =>
+        l10n.marketLocationAddis(subcity),
+      final label => '$subcity, ${localizedPlace(l10n, label)}',
+    };
 
     return MarketShell(
       title: l10n.marketListing,
@@ -154,7 +162,14 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
           Text(ad.title, style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 8),
           Text(
-            '${localizedPlace(l10n, ad.subcity)}, ${ad.locationLabel} · ${ad.condition.localized(l10n)}',
+            l10n.marketSubcityCondition(location, ad.condition.localized(l10n)),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          Text(
+            l10n.marketPostedOn(
+              MaterialLocalizations.of(context)
+                  .formatFullDate(ad.createdAt.toLocal()),
+            ),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),
@@ -219,10 +234,18 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        seller?.locationLabel ?? ad.locationLabel,
+                        localizedPlace(
+                          l10n,
+                          seller?.locationLabel ?? ad.locationLabel,
+                        ),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                      if (!isMine && showPhone && phoneOnListing.isNotEmpty) ...[
+                      if (seller?.suspended != true &&
+                          (ad.status == AdStatus.approved || isMine))
+                        _sellerRating(ad, canRate: userId != null && !isMine),
+                      if (!isMine &&
+                          showPhone &&
+                          phoneOnListing.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(
                           l10n.marketSellerPhone(phoneOnListing),
@@ -286,6 +309,92 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
         ],
       ),
     );
+  }
+
+  Widget _sellerRating(MarketAd ad, {required bool canRate}) {
+    final l10n = AppLocalizations.of(context)!;
+    final rating = ref.watch(marketSellerRatingProvider(ad.sellerId));
+    return rating.when(
+      loading: () => const LinearProgressIndicator(),
+      error: (_, _) => TextButton(
+        onPressed: () =>
+            ref.invalidate(marketSellerRatingProvider(ad.sellerId)),
+        child: Text(l10n.marketRatingUnavailable),
+      ),
+      data: (value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value.average == null
+                ? l10n.marketNoSellerRatings
+                : l10n.marketSellerRating(
+                    value.average!.toStringAsFixed(1),
+                    value.count,
+                  ),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (canRate)
+            TextButton.icon(
+              onPressed: _ratingSeller
+                  ? null
+                  : () => _rateSeller(ad.sellerId, value.myStars),
+              icon: const Icon(Icons.star_outline_rounded),
+              label: Text(
+                value.myStars == null
+                    ? l10n.marketRateSeller
+                    : l10n.marketEditSellerRating(value.myStars!),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _rateSeller(String sellerId, int? currentStars) async {
+    final buyerId = ref.read(marketUserIdProvider);
+    if (buyerId == null) return;
+    final l10n = AppLocalizations.of(context)!;
+    final stars = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.marketRateSeller),
+        children: [
+          for (var score = 5; score >= 1; score--)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, score),
+              child: Row(
+                children: [
+                  Icon(
+                    score == currentStars
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(l10n.marketRatingStars(score)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (stars == null || !mounted || ref.read(marketUserIdProvider) != buyerId) {
+      return;
+    }
+
+    setState(() => _ratingSeller = true);
+    try {
+      await ref
+          .read(marketRepositoryProvider)
+          .rateSeller(sellerId, buyerId, stars);
+      if (mounted) ref.invalidate(marketSellerRatingProvider(sellerId));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.marketRatingSaveFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _ratingSeller = false);
+    }
   }
 
   String _initial(String? name) {

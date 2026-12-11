@@ -6,6 +6,8 @@ abstract class MarketRepository {
   List<MarketCategory> getCategories();
   List<String> getSubcities();
   MarketSeller? getSeller(String id);
+  Future<MarketSellerRating> getSellerRating(String sellerId, String? buyerId);
+  Future<void> rateSeller(String sellerId, String buyerId, int stars);
   MarketAd? getAd(String id);
   Future<MarketAd?> fetchAd(String id);
   List<MarketAd> searchAds(MarketFilters filters);
@@ -103,6 +105,7 @@ class InMemoryMarketRepository implements MarketRepository {
   final _controller = StreamController<void>.broadcast();
   final List<MarketCategory> _categories = [];
   final List<MarketSeller> _sellers = [];
+  final Map<String, Map<String, int>> _sellerRatings = {};
   final List<MarketAd> _ads = [];
   final Map<String, Set<String>> _favorites = {};
   final List<ChatThread> _threads = [];
@@ -120,6 +123,8 @@ class InMemoryMarketRepository implements MarketRepository {
     'Yeka',
     'Lideta',
     'Nifas Silk',
+    'Akaki Kaliti',
+    'Kolfe Keranyo',
     'Addis Ketema',
     'Arada',
     'Gulele',
@@ -152,6 +157,33 @@ class InMemoryMarketRepository implements MarketRepository {
 
   @override
   List<String> getSubcities() => List.unmodifiable(subcities);
+
+  @override
+  Future<MarketSellerRating> getSellerRating(
+    String sellerId,
+    String? buyerId,
+  ) async {
+    final ratings = _sellerRatings[sellerId];
+    if (ratings == null) return const MarketSellerRating(count: 0);
+    return MarketSellerRating(
+      count: ratings.length,
+      average: ratings.values.reduce((a, b) => a + b) / ratings.length,
+      myStars: ratings[buyerId],
+    );
+  }
+
+  @override
+  Future<void> rateSeller(String sellerId, String buyerId, int stars) async {
+    RangeError.checkValueInInterval(stars, 1, 5, 'stars');
+    if (sellerId == buyerId ||
+        getSeller(sellerId)?.suspended != false ||
+        !_ads.any(
+          (ad) => ad.sellerId == sellerId && ad.status == AdStatus.approved,
+        )) {
+      throw StateError('Seller unavailable for rating');
+    }
+    (_sellerRatings[sellerId] ??= {})[buyerId] = stars;
+  }
 
   @override
   MarketSeller? getSeller(String id) {

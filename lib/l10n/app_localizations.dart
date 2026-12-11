@@ -4104,6 +4104,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Photos (optional, up to 8)'**
   String get eventsPhotosOptional;
+
+  /// No description provided for @placeAkakiKaliti.
+  ///
+  /// In en, this message translates to:
+  /// **'Akaki Kaliti'**
+  String get placeAkakiKaliti;
+
+  /// No description provided for @placeKolfeKeranyo.
+  ///
+  /// In en, this message translates to:
+  /// **'Kolfe Keranyo'**
+  String get placeKolfeKeranyo;
+
+  /// No description provided for @marketPostedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted on {date}'**
+  String marketPostedOn(String date);
+
+  /// No description provided for @marketNoSellerRatings.
+  ///
+  /// In en, this message translates to:
+  /// **'No ratings yet'**
+  String get marketNoSellerRatings;
+
+  /// No description provided for @marketSellerRating.
+  ///
+  /// In en, this message translates to:
+  /// **'{average} out of 5 ({count, plural, one{1 rating} other{{count} ratings}})'**
+  String marketSellerRating(String average, int count);
+
+  /// No description provided for @marketRateSeller.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate seller'**
+  String get marketRateSeller;
+
+  /// No description provided for @marketEditSellerRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit your rating ({stars}/5)'**
+  String marketEditSellerRating(int stars);
+
+  /// No description provided for @marketRatingStars.
+  ///
+  /// In en, this message translates to:
+  /// **'{stars, plural, one{1 star} other{{stars} stars}}'**
+  String marketRatingStars(int stars);
+
+  /// No description provided for @marketRatingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading ratings'**
+  String get marketRatingUnavailable;
+
+  /// No description provided for @marketRatingSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your rating. Try again.'**
+  String get marketRatingSaveFailed;
 }
 
 class _AppLocalizationsDelegate

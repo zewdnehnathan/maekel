@@ -184,6 +184,31 @@ class ApiMarketRepository implements MarketRepository {
   List<String> getSubcities() => List.unmodifiable(_subcities);
 
   @override
+  Future<MarketSellerRating> getSellerRating(
+    String sellerId,
+    String? buyerId,
+  ) async {
+    final raw = await _client.get(
+      '/v1/market/sellers/$sellerId/rating',
+      auth: buyerId != null,
+    ) as Map<String, dynamic>;
+    return MarketSellerRating(
+      count: raw['count'] as int,
+      average: (raw['average'] as num?)?.toDouble(),
+      myStars: raw['myStars'] as int?,
+    );
+  }
+
+  @override
+  Future<void> rateSeller(String sellerId, String buyerId, int stars) async {
+    await _client.put(
+      '/v1/market/sellers/$sellerId/rating',
+      auth: true,
+      body: {'stars': stars},
+    );
+  }
+
+  @override
   MarketSeller? getSeller(String id) {
     for (final s in _sellers) {
       if (s.id == id) return s;
