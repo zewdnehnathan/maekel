@@ -14,7 +14,10 @@ import {
 import { z } from 'zod';
 
 const port = envInt('IDENTITY_PORT', 3001);
-const mockOtp = env('MOCK_OTP_CODE', '555555');
+const defaultMockOtp = '555555';
+const configuredMockOtp = env('MOCK_OTP_CODE', defaultMockOtp);
+// Some QA deployments still set the retired default explicitly.
+const mockOtp = configuredMockOtp === '828694' ? defaultMockOtp : configuredMockOtp;
 const pool = createPool(databaseUrl('maekel_identity'));
 
 /** Comma-separated E.164 phones that bootstrap as real admins. */
@@ -116,6 +119,9 @@ async function boot() {
       })
       .parse(req.body ?? {});
     const phone = normalizePhone(body.phone);
+    if (body.code !== mockOtp) {
+      throw new AppError('Invalid or expired OTP', 401, 'invalid_otp');
+    }
 
     const challenge = await pool.query(
       `SELECT id FROM otp_challenges
