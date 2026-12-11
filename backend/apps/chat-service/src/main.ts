@@ -3,6 +3,7 @@ import {
   createPool,
   createService,
   databaseUrl,
+  env,
   envInt,
   listen,
   migrate,
@@ -12,6 +13,7 @@ import { z } from 'zod';
 
 const port = envInt('CHAT_PORT', 3005);
 const pool = createPool(databaseUrl('maekel_chat'));
+const marketUrl = env('MARKET_URL', 'http://127.0.0.1:3002');
 
 async function boot() {
   await migrate(pool, [
@@ -30,12 +32,13 @@ async function boot() {
       body TEXT NOT NULL,
       sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `CREATE INDEX IF NOT EXISTS messages_thread_sent_idx ON messages (thread_id, sent_at DESC, id DESC)`,
   ]);
 
   const app = await createService({ name: 'chat-service', port });
 
   app.post('/v1/chat/threads', async (req) => {
-    requireAuth(req);
+    const user = requireAuth(req);
     const body = z
       .object({
         adId: z.string().uuid(),
@@ -44,35 +47,46 @@ async function boot() {
       })
       .parse(req.body ?? {});
 
-    const existing = await pool.query(
-      `SELECT * FROM threads WHERE ad_id = $1 AND buyer_id = $2`,
-      [body.adId, body.buyerId],
-    );
-    if (existing.rowCount) return mapThread(existing.rows[0]);
+    if (body.buyerId !== user.sub || body.sellerId === user.sub) {
+      throw new AppError('Only buyers can start a conversation', 403, 'forbidden');
+    }
+    const listing = await fetch(`${marketUrl}/v1/market/ads/${body.adId}`);
+    if (listing.status === 404) throw new AppError('Listing not found', 404, 'not_found');
+    if (!listing.ok) throw new AppError('Listing unavailable', 502, 'market_unavailable');
+    const { sellerId } = await listing.json() as { sellerId: string };
+    if (sellerId !== body.sellerId) {
+      throw new AppError('Listing seller does not match', 400, 'invalid_seller');
+    }
 
-    const id = crypto.randomUUID();
     await pool.query(
-      `INSERT INTO threads (id, ad_id, buyer_id, seller_id) VALUES ($1,$2,$3,$4)`,
-      [id, body.adId, body.buyerId, body.sellerId],
-    );
-    await pool.query(
-      `INSERT INTO messages (id, thread_id, sender_id, body)
-       VALUES ($1,$2,'system',$3)`,
+      `WITH created AS (
+         INSERT INTO threads (id, ad_id, buyer_id, seller_id) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (ad_id, buyer_id) DO NOTHING RETURNING id
+       )
+       INSERT INTO messages (id, thread_id, sender_id, body)
+       SELECT $5, id, 'system', $6 FROM created`,
       [
-        crypto.randomUUID(),
-        id,
+        crypto.randomUUID(), body.adId, user.sub, sellerId, crypto.randomUUID(),
         'Safety tip: Meet in a public place. Inspect before you pay. Maekel never asks for fees via chat.',
       ],
     );
-    const res = await pool.query(`SELECT * FROM threads WHERE id = $1`, [id]);
+    const res = await pool.query(
+      `SELECT * FROM threads WHERE ad_id = $1 AND buyer_id = $2 AND seller_id = $3`,
+      [body.adId, user.sub, sellerId],
+    );
+    if (!res.rowCount) throw new AppError('Thread not found', 404, 'not_found');
     return mapThread(res.rows[0]);
   });
 
   app.get('/v1/chat/threads', async (req) => {
     const user = requireAuth(req);
     const res = await pool.query(
-      `SELECT * FROM threads
-       WHERE buyer_id = $1 OR seller_id = $1
+      `SELECT t.*, latest.body AS last_message FROM threads t
+       LEFT JOIN LATERAL (
+         SELECT body FROM messages WHERE thread_id = t.id AND sender_id <> 'system'
+         ORDER BY sent_at DESC, id DESC LIMIT 1
+       ) latest ON TRUE
+       WHERE t.buyer_id = $1 OR t.seller_id = $1
        ORDER BY updated_at DESC`,
       [user.sub],
     );
@@ -80,8 +94,9 @@ async function boot() {
   });
 
   app.get('/v1/chat/threads/:id/messages', async (req) => {
-    requireAuth(req);
-    const { id } = req.params as { id: string };
+    const user = requireAuth(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await requireParticipant(id, user.sub);
     const res = await pool.query(
       `SELECT * FROM messages WHERE thread_id = $1 ORDER BY sent_at ASC`,
       [id],
@@ -99,10 +114,9 @@ async function boot() {
 
   app.post('/v1/chat/threads/:id/messages', async (req) => {
     const user = requireAuth(req);
-    const { id } = req.params as { id: string };
-    const body = z.object({ body: z.string().min(1) }).parse(req.body ?? {});
-    const thread = await pool.query(`SELECT * FROM threads WHERE id = $1`, [id]);
-    if (!thread.rowCount) throw new AppError('Thread not found', 404, 'not_found');
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const body = z.object({ body: z.string().trim().min(1) }).parse(req.body ?? {});
+    await requireParticipant(id, user.sub);
 
     const msgId = crypto.randomUUID();
     await pool.query(
@@ -123,6 +137,14 @@ async function boot() {
   await listen(app, port);
 }
 
+async function requireParticipant(threadId: string, userId: string) {
+  const result = await pool.query(
+    `SELECT 1 FROM threads WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)`,
+    [threadId, userId],
+  );
+  if (!result.rowCount) throw new AppError('Thread not found', 404, 'not_found');
+}
+
 function mapThread(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -130,6 +152,7 @@ function mapThread(row: Record<string, unknown>) {
     buyerId: row.buyer_id,
     sellerId: row.seller_id,
     updatedAt: row.updated_at,
+    lastMessage: row.last_message,
   };
 }
 

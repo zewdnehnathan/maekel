@@ -2293,4 +2293,114 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get marketRatingSaveFailed => 'Could not save your rating. Try again.';
+
+  @override
+  String get eventsReturned => 'Returned for business licence';
+
+  @override
+  String get eventsPaymentPending => 'Pending payment confirmation';
+
+  @override
+  String eventsPrepaidPrice(int price) {
+    return 'ETB $price · Prepaid';
+  }
+
+  @override
+  String get eventsPrepaid => 'Prepaid';
+
+  @override
+  String get eventsPrepaidRequiresPrice =>
+      'Enter a price for prepaid reservations.';
+
+  @override
+  String get eventsReservationType => 'Reservation type';
+
+  @override
+  String get eventsBusinessLicence => 'Business licence screenshots';
+
+  @override
+  String get eventsLicenceResubmitHelp =>
+      'Attach a new business licence screenshot to resubmit your event.';
+
+  @override
+  String get eventsViewLicenceScreenshot => 'View business licence screenshot';
+
+  @override
+  String get eventsAddLicenceScreenshot => 'Add business licence screenshot';
+
+  @override
+  String get eventsRemoveScreenshot => 'Remove screenshot';
+
+  @override
+  String get eventsReportHost => 'Report host';
+
+  @override
+  String get eventsReportSent => 'Report sent to Events Ops.';
+
+  @override
+  String get eventsChatHost => 'Chat with host';
+
+  @override
+  String get eventsChatAttendee => 'Chat with attendee';
+
+  @override
+  String get eventsRequestPrepaid => 'Request prepaid reservation';
+
+  @override
+  String get eventsConfirmPayment => 'Confirm payment received';
+
+  @override
+  String eventsAttendeeReference(String reference) {
+    return 'Attendee $reference';
+  }
+
+  @override
+  String get eventsEditResubmit => 'Edit and resubmit';
+
+  @override
+  String get eventsHostingSuspended =>
+      'Your account is suspended from hosting events.';
+
+  @override
+  String get eventsHostWarning => 'Warning from Events Ops';
+
+  @override
+  String get eventsReturnForLicence => 'Request business licence';
+
+  @override
+  String get eventsReturnRequest => 'Return request';
+
+  @override
+  String get eventsHostReports => 'Host reports';
+
+  @override
+  String get eventsWarnHost => 'Warn host';
+
+  @override
+  String get eventsDismissReport => 'Dismiss report';
+
+  @override
+  String get eventsNoReservationMessages => 'No messages yet.';
+
+  @override
+  String get eventsViewPaymentScreenshot => 'View payment screenshot';
+
+  @override
+  String get eventsSendPaymentScreenshot => 'Send payment screenshot';
+
+  @override
+  String get eventsSendMessage => 'Send message';
+
+  @override
+  String marketBuyerReference(String reference) {
+    return 'Buyer $reference';
+  }
+
+  @override
+  String marketSellerReference(String reference) {
+    return 'Seller $reference';
+  }
+
+  @override
+  String get marketListingMessages => 'Listing conversations';
 }

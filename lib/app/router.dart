@@ -8,6 +8,7 @@ import '../features/auth/screens/otp_screen.dart';
 import '../features/auth/screens/phone_screen.dart';
 import '../features/auth/screens/signup_email_screen.dart';
 import '../features/events/screens/event_detail_screen.dart';
+import '../features/events/screens/reservation_chat_screen.dart';
 import '../features/events/screens/events_create_screen.dart';
 import '../features/events/screens/events_my_screen.dart';
 import '../features/events/screens/events_ops_screen.dart';
@@ -236,7 +237,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: 'messages',
-            builder: (context, state) => const MarketMessagesScreen(),
+            builder: (context, state) =>
+                MarketMessagesScreen(adId: state.uri.queryParameters['ad']),
             routes: [
               GoRoute(
                 path: ':threadId',
@@ -355,6 +357,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'ops',
             builder: (context, state) => const EventsOpsScreen(),
+          ),
+          GoRoute(
+            path: 'reservations/:ticketId',
+            builder: (context, state) => ReservationChatScreen(
+              ticketId: state.pathParameters['ticketId']!,
+              isHost: state.uri.queryParameters['host'] == 'true',
+            ),
           ),
           GoRoute(
             path: ':id',

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -57,6 +58,12 @@ class ApiClient {
       headers: _headers(auth: auth),
     );
     return _decode(res);
+  }
+
+  Future<Uint8List> getBytes(String path, {bool auth = false}) async {
+    final res = await _http.get(_uri(path), headers: _headers(auth: auth));
+    if (res.statusCode < 200 || res.statusCode >= 300) _decode(res);
+    return res.bodyBytes;
   }
 
   Future<dynamic> post(
@@ -118,11 +125,12 @@ class ApiClient {
     String path, {
     required List<int> bytes,
     required String filename,
+    Map<String, String>? query,
     String fieldName = 'file',
     String contentType = 'image/jpeg',
     bool auth = false,
   }) async {
-    final request = http.MultipartRequest('POST', _uri(path));
+    final request = http.MultipartRequest('POST', _uri(path, query));
     request.headers.addAll(_headers(auth: auth));
     MediaType? mediaType;
     try {

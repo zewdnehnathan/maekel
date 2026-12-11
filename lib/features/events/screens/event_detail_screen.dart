@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,10 +7,12 @@ import '../../../app/theme.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../components/event_dialogs.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
 import '../services/api_events_repository.dart';
+import 'reservation_chat_screen.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -25,11 +29,49 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   bool _busy = false;
   String? _error;
   int _qty = 1;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureLoaded());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_ensureLoaded());
+      _poll = Timer.periodic(const Duration(seconds: 4), (_) {
+        if (!_busy && ref.read(eventsUserIdProvider) != null) {
+          unawaited(ref.read(eventsRepositoryProvider).refreshAuthed());
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reportHost() async {
+    final l10n = AppLocalizations.of(context)!;
+    final reason = await askEventReason(
+      context,
+      title: l10n.eventsReportHost,
+      action: l10n.eventsReportHost,
+      maxLength: 1000,
+    );
+    if (!mounted || reason == null) return;
+    try {
+      await ref
+          .read(eventsRepositoryProvider)
+          .reportHost(widget.eventId, reason);
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.eventsReportSent)));
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   Future<void> _ensureLoaded() async {
@@ -60,8 +102,10 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)!
-                .eventsRsvpConfirmed(ticket.ticketCode),
+            ticket.status == TicketStatus.pending
+                ? AppLocalizations.of(context)!.eventsPaymentPending
+                : AppLocalizations.of(context)!
+                      .eventsRsvpConfirmed(ticket.ticketCode),
           ),
         ),
       );
@@ -102,6 +146,20 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     return EventsShell(
       title: l10n.eventsTitle,
       showBottomNav: false,
+      actions: [
+        if (session != null &&
+            !isOwner &&
+            [
+              EventStatus.approved,
+              EventStatus.ended,
+              EventStatus.cancelled,
+            ].contains(event?.status))
+          IconButton(
+            onPressed: _reportHost,
+            tooltip: l10n.eventsReportHost,
+            icon: const Icon(Icons.flag_outlined),
+          ),
+      ],
       child: event == null
           ? Center(
               child: _error != null
@@ -215,13 +273,12 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            mine.first.ticketCode,
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineSmall
-                                ?.copyWith(color: MaekelColors.events),
-                          ),
+                          if (mine.first.ticketCode.isNotEmpty)
+                            Text(
+                              mine.first.ticketCode,
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(color: MaekelColors.events),
+                            ),
                           Text(
                             AppLocalizations.of(context)!.eventsTicketQtyStatus(
                               mine.first.qty,
@@ -230,7 +287,20 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                               ),
                             ),
                           ),
-                          if (mine.first.status == TicketStatus.reserved) ...[
+                          if (event.paymentMode == EventPaymentMode.prepaid)
+                            TextButton.icon(
+                              onPressed: () => openReservationChat(
+                                context,
+                                mine.first.id,
+                                isHost: false,
+                              ),
+                              icon: const Icon(Icons.chat_outlined),
+                              label: Text(l10n.eventsChatHost),
+                            ),
+                          if ([
+                            TicketStatus.pending,
+                            TicketStatus.reserved,
+                          ].contains(mine.first.status)) ...[
                             const SizedBox(height: 12),
                             OutlinedButton(
                               onPressed: _busy ? null : _cancel,
@@ -267,9 +337,13 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                     child: Text(
                       event.isSoldOut
                           ? l10n.eventsSoldOut
-                          : event.isFree
-                              ? l10n.eventsRsvpFree
-                              : l10n.eventsRsvpPayDoor,
+                          : switch (event.paymentMode) {
+                              EventPaymentMode.prepaid =>
+                                l10n.eventsRequestPrepaid,
+                              EventPaymentMode.free => l10n.eventsRsvpFree,
+                              EventPaymentMode.payAtDoor =>
+                                l10n.eventsRsvpPayDoor,
+                            },
                     ),
                   ),
                 ],

@@ -297,6 +297,12 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
               l10n.marketYourListing,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  context.push('${AppRoutes.marketMessages}?ad=${ad.id}'),
+              icon: const Icon(Icons.chat_outlined),
+              label: Text(l10n.marketListingMessages),
+            ),
             if (ad.status != AdStatus.sold) ...[
               const SizedBox(height: 10),
               OutlinedButton(

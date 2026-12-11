@@ -213,6 +213,7 @@ class ChatThread {
     required this.buyerId,
     required this.sellerId,
     required this.updatedAt,
+    this.lastMessage,
   });
 
   final String id;
@@ -220,14 +221,27 @@ class ChatThread {
   final String buyerId;
   final String sellerId;
   final DateTime updatedAt;
+  final String? lastMessage;
 
-  ChatThread copyWith({DateTime? updatedAt}) {
+  String participantLabel(AppLocalizations l10n, String? userId, String? name) {
+    final isBuyer = userId == sellerId;
+    final participantId = isBuyer ? buyerId : sellerId;
+    final reference = participantId.split('-').first.toUpperCase();
+    final fallback = isBuyer
+        ? l10n.marketBuyerReference(reference)
+        : l10n.marketSellerReference(reference);
+    if (name == null || name.trim().isEmpty) return fallback;
+    return isBuyer ? '$name · $fallback' : name;
+  }
+
+  ChatThread copyWith({DateTime? updatedAt, String? lastMessage}) {
     return ChatThread(
       id: id,
       adId: adId,
       buyerId: buyerId,
       sellerId: sellerId,
       updatedAt: updatedAt ?? this.updatedAt,
+      lastMessage: lastMessage ?? this.lastMessage,
     );
   }
 }

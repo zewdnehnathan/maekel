@@ -5,13 +5,14 @@ enum EventStatus {
   pending,
   approved,
   rejected,
+  returned,
   cancelled,
   ended,
 }
 
-enum EventPaymentMode { free, payAtDoor }
+enum EventPaymentMode { free, payAtDoor, prepaid }
 
-enum TicketStatus { reserved, checkedIn, cancelled }
+enum TicketStatus { pending, reserved, checkedIn, cancelled }
 
 class EventCategory {
   const EventCategory({
@@ -47,6 +48,7 @@ class MaekelEvent {
     required this.status,
     this.coverUrl,
     this.imageUrls = const [],
+    this.licenceIds = const [],
     this.checkInCode,
     this.rejectionReason,
     this.createdAt,
@@ -73,6 +75,7 @@ class MaekelEvent {
   final EventStatus status;
   final String? coverUrl;
   final List<String> imageUrls;
+  final List<String> licenceIds;
   final String? checkInCode;
   final String? rejectionReason;
   final DateTime? createdAt;
@@ -94,7 +97,7 @@ class MaekelEvent {
     if (paymentMode == EventPaymentMode.payAtDoor) {
       return l10n.eventsPricePayDoor(priceEtb);
     }
-    return '${l10n.currencyEtb} $priceEtb';
+    return l10n.eventsPrepaidPrice(priceEtb);
   }
 }
 
@@ -162,11 +165,47 @@ class EventsOpsQueue {
   const EventsOpsQueue({
     required this.pending,
     required this.live,
+    this.reports = const [],
   });
 
   final List<MaekelEvent> pending;
   final List<MaekelEvent> live;
+  final List<EventHostReport> reports;
 }
+
+class EventHostReport {
+  const EventHostReport({
+    required this.id,
+    required this.eventId,
+    required this.eventTitle,
+    required this.organizerName,
+    required this.reason,
+  });
+
+  final String id;
+  final String eventId;
+  final String eventTitle;
+  final String organizerName;
+  final String reason;
+}
+
+class ReservationMessage {
+  const ReservationMessage({
+    required this.id,
+    required this.senderId,
+    required this.text,
+    this.mediaId,
+  });
+
+  final String id;
+  final String senderId;
+  final String text;
+  final String? mediaId;
+}
+
+enum EventScreenshotPurpose { licence, payment }
+
+enum HostReportAction { warn, suspend, dismiss }
 
 class EventFilters {
   const EventFilters({
@@ -202,6 +241,8 @@ EventStatus parseEventStatus(String raw) {
       return EventStatus.pending;
     case 'approved':
       return EventStatus.approved;
+    case 'returned':
+      return EventStatus.returned;
     case 'rejected':
       return EventStatus.rejected;
     case 'cancelled':
@@ -223,6 +264,8 @@ String eventStatusApi(EventStatus s) {
       return 'approved';
     case EventStatus.rejected:
       return 'rejected';
+    case EventStatus.returned:
+      return 'returned';
     case EventStatus.cancelled:
       return 'cancelled';
     case EventStatus.ended:
@@ -230,18 +273,22 @@ String eventStatusApi(EventStatus s) {
   }
 }
 
-EventPaymentMode parsePaymentMode(String raw) {
-  return raw == 'pay_at_door'
-      ? EventPaymentMode.payAtDoor
-      : EventPaymentMode.free;
-}
+EventPaymentMode parsePaymentMode(String raw) => switch (raw) {
+  'pay_at_door' => EventPaymentMode.payAtDoor,
+  'prepaid' => EventPaymentMode.prepaid,
+  _ => EventPaymentMode.free,
+};
 
-String paymentModeApi(EventPaymentMode m) {
-  return m == EventPaymentMode.payAtDoor ? 'pay_at_door' : 'free';
-}
+String paymentModeApi(EventPaymentMode mode) => switch (mode) {
+  EventPaymentMode.free => 'free',
+  EventPaymentMode.payAtDoor => 'pay_at_door',
+  EventPaymentMode.prepaid => 'prepaid',
+};
 
 TicketStatus parseTicketStatus(String raw) {
   switch (raw) {
+    case 'pending':
+      return TicketStatus.pending;
     case 'checked_in':
       return TicketStatus.checkedIn;
     case 'cancelled':
@@ -265,6 +312,8 @@ extension EventStatusL10n on EventStatus {
         return l10n.pending;
       case EventStatus.approved:
         return l10n.approved;
+      case EventStatus.returned:
+        return l10n.eventsReturned;
       case EventStatus.rejected:
         return l10n.eventStatusRejected;
       case EventStatus.cancelled:
@@ -278,6 +327,8 @@ extension EventStatusL10n on EventStatus {
 extension TicketStatusL10n on TicketStatus {
   String localized(AppLocalizations l10n) {
     switch (this) {
+      case TicketStatus.pending:
+        return l10n.eventsPaymentPending;
       case TicketStatus.reserved:
         return l10n.ticketStatusReserved;
       case TicketStatus.checkedIn:

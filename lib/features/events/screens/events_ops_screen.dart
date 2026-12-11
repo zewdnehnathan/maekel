@@ -8,6 +8,7 @@ import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
+import '../components/event_dialogs.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
@@ -93,46 +94,45 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
     }
   }
 
-  Future<void> _reject(MaekelEvent event) async {
-    final controller = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: MaekelColors.panel,
-          title: Text(AppLocalizations.of(context)!.eventsReject),
-          content: TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              labelText: AppLocalizations.of(context)!.eventsReason,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(AppLocalizations.of(context)!.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(AppLocalizations.of(context)!.reject),
-            ),
-          ],
-        );
-      },
+  Future<void> _review(MaekelEvent event, EventStatus status) async {
+    final l10n = AppLocalizations.of(context)!;
+    final returned = status == EventStatus.returned;
+    final reason = await askEventReason(
+      context,
+      title: returned ? l10n.eventsReturnForLicence : l10n.eventsReject,
+      action: returned ? l10n.eventsReturnRequest : l10n.reject,
     );
-    if (ok != true) return;
-    await _setStatus(
-      event,
-      EventStatus.rejected,
-      reason: controller.text.trim().isEmpty
-          ? AppLocalizations.of(context)!.eventsRejectDefault
-          : controller.text.trim(),
-    );
+    if (mounted && reason != null)
+      await _setStatus(event, status, reason: reason);
+  }
+
+  Future<void> _resolve(EventHostReport report, HostReportAction action) async {
+    String? note;
+    if (action == HostReportAction.warn) {
+      final l10n = AppLocalizations.of(context)!;
+      note = await askEventReason(
+        context,
+        title: l10n.eventsWarnHost,
+        action: l10n.eventsWarnHost,
+      );
+      if (!mounted || note == null) return;
+    }
+    try {
+      await ref
+          .read(eventsRepositoryProvider)
+          .resolveHostReport(report.id, action, note: note);
+      if (mounted) await _load(silent: false);
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final queue = _queue;
+    final l10n = AppLocalizations.of(context)!;
 
     return EventsShell(
       title: AppLocalizations.of(context)!.eventsOps,
@@ -150,6 +150,52 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (queue != null) ...[
+              if (queue.reports.isNotEmpty) ...[
+                Text(
+                  l10n.eventsHostReports,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                for (final report in queue.reports)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextButton(
+                            onPressed: () => context.push(
+                              '${AppRoutes.events}/${report.eventId}',
+                            ),
+                            child: Text(
+                              '${report.eventTitle} · ${report.organizerName}',
+                            ),
+                          ),
+                          Text(report.reason),
+                          Wrap(
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    _resolve(report, HostReportAction.warn),
+                                child: Text(l10n.eventsWarnHost),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    _resolve(report, HostReportAction.suspend),
+                                child: Text(l10n.eventsSuspendOrganizer),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    _resolve(report, HostReportAction.dismiss),
+                                child: Text(l10n.eventsDismissReport),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+              ],
               Text(
                 AppLocalizations.of(context)!.eventsPending(queue.pending.length),
                 style: Theme.of(context).textTheme.titleMedium,
@@ -165,7 +211,8 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                   (e) => _OpsCard(
                     event: e,
                     onApprove: () => _setStatus(e, EventStatus.approved),
-                    onReject: () => _reject(e),
+                    onReject: () => _review(e, EventStatus.rejected),
+                    onReturn: () => _review(e, EventStatus.returned),
                     onCancel: () => _setStatus(e, EventStatus.cancelled),
                     onSuspend: () async {
                       await ref
@@ -186,6 +233,9 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                   event: e,
                   onApprove: null,
                   onReject: null,
+                  onComplete: (e.endsAt ?? e.startsAt).isAfter(DateTime.now())
+                      ? null
+                      : () => _setStatus(e, EventStatus.ended),
                   onCancel: () => _setStatus(e, EventStatus.cancelled),
                   onSuspend: () async {
                     await ref
@@ -203,11 +253,13 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
   }
 }
 
-class _OpsCard extends StatelessWidget {
+class _OpsCard extends ConsumerWidget {
   const _OpsCard({
     required this.event,
     required this.onApprove,
     required this.onReject,
+    this.onReturn,
+    this.onComplete,
     required this.onCancel,
     required this.onSuspend,
   });
@@ -215,6 +267,8 @@ class _OpsCard extends StatelessWidget {
   final MaekelEvent event;
   final VoidCallback? onApprove;
   final VoidCallback? onReject;
+  final VoidCallback? onReturn;
+  final VoidCallback? onComplete;
   final VoidCallback onCancel;
   final VoidCallback onSuspend;
 
@@ -223,7 +277,7 @@ class _OpsCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -260,6 +314,12 @@ class _OpsCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
+              for (final id in event.licenceIds)
+                TextButton.icon(
+                  onPressed: () => showEventScreenshot(context, ref, id),
+                  label: Text(l10n.eventsViewLicenceScreenshot),
+                  icon: const Icon(Icons.image_outlined),
+                ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -278,6 +338,16 @@ class _OpsCard extends StatelessWidget {
                     OutlinedButton(
                       onPressed: onReject,
                       child: Text(l10n.reject),
+                    ),
+                  if (onReturn != null)
+                    OutlinedButton(
+                      onPressed: onReturn,
+                      child: Text(l10n.eventsReturnForLicence),
+                    ),
+                  if (onComplete != null)
+                    TextButton(
+                      onPressed: onComplete,
+                      child: Text(l10n.eventsComplete),
                     ),
                   TextButton(
                     onPressed: onCancel,

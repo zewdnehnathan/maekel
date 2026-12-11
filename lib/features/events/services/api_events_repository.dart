@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../../core/network/api_client.dart';
 import '../models/events_models.dart';
@@ -28,6 +29,13 @@ class ApiEventsRepository implements EventsRepository {
   List<MaekelEvent> _myEvents = const [];
   List<EventTicket> _myTickets = const [];
   EventFilters _lastFilters = const EventFilters();
+
+  @override
+  String? hostWarning;
+  @override
+  bool hostSuspended = false;
+
+  int _authGeneration = 0;
 
   @override
   Stream<void> get changes => _controller.stream;
@@ -97,15 +105,19 @@ class ApiEventsRepository implements EventsRepository {
         .toList();
     _catalog = items;
     for (final e in items) {
-      _events[e.id] = e;
+      if (!_myEvents.any((mine) => mine.id == e.id)) _events[e.id] = e;
     }
     _notify();
   }
 
   @override
   Future<void> refreshAuthed() async {
+    final generation = _authGeneration;
     try {
       final mine = await _client.get('/v1/events/my-events', auth: true);
+      if (generation != _authGeneration) return;
+      hostWarning = mine['warning'] as String?;
+      hostSuspended = mine['suspended'] == true;
       _myEvents = ((mine['items'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(_parseEvent)
@@ -114,16 +126,21 @@ class ApiEventsRepository implements EventsRepository {
         _events[e.id] = e;
       }
     } catch (_) {
+      if (generation != _authGeneration) return;
       _myEvents = const [];
+      hostWarning = null;
+      hostSuspended = false;
     }
 
     try {
       final tickets = await _client.get('/v1/events/my-tickets', auth: true);
+      if (generation != _authGeneration) return;
       _myTickets = ((tickets['items'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(_parseTicket)
           .toList();
     } catch (_) {
+      if (generation != _authGeneration) return;
       _myTickets = const [];
     }
     _notify();
@@ -131,6 +148,12 @@ class ApiEventsRepository implements EventsRepository {
 
   @override
   void clearAuthed() {
+    _authGeneration++;
+    hostWarning = null;
+    hostSuspended = false;
+    _events
+      ..clear()
+      ..addEntries(_catalog.map((e) => MapEntry(e.id, e)));
     _myEvents = const [];
     _myTickets = const [];
     _notify();
@@ -150,6 +173,7 @@ class ApiEventsRepository implements EventsRepository {
     required int priceEtb,
     required EventPaymentMode paymentMode,
     List<String> imageUrls = const [],
+    List<String> licenceIds = const [],
   }) async {
     final raw = await _client.post(
       '/v1/events/events',
@@ -166,6 +190,7 @@ class ApiEventsRepository implements EventsRepository {
         'capacity': capacity,
         'priceEtb': priceEtb,
         'paymentMode': paymentModeApi(paymentMode),
+        if (licenceIds.isNotEmpty) 'licenceIds': licenceIds,
         if (imageUrls.isNotEmpty) 'imageUrls': imageUrls,
         if (imageUrls.isNotEmpty) 'coverUrl': imageUrls.first,
       },
@@ -191,6 +216,7 @@ class ApiEventsRepository implements EventsRepository {
     int? priceEtb,
     EventPaymentMode? paymentMode,
     List<String>? imageUrls,
+    List<String>? licenceIds,
   }) async {
     final raw = await _client.patch(
       '/v1/events/events/$id',
@@ -208,6 +234,7 @@ class ApiEventsRepository implements EventsRepository {
         if (priceEtb != null) 'priceEtb': priceEtb,
         if (paymentMode != null) 'paymentMode': paymentModeApi(paymentMode),
         if (imageUrls != null) 'imageUrls': imageUrls,
+        if (licenceIds != null) 'licenceIds': licenceIds,
         if (imageUrls != null && imageUrls.isNotEmpty)
           'coverUrl': imageUrls.first,
         if (imageUrls != null && imageUrls.isEmpty) 'coverUrl': null,
@@ -310,6 +337,7 @@ class ApiEventsRepository implements EventsRepository {
         status: event.status,
         coverUrl: event.coverUrl,
         imageUrls: event.imageUrls,
+        licenceIds: event.licenceIds,
         checkInCode: code,
         rejectionReason: event.rejectionReason,
         createdAt: event.createdAt,
@@ -374,11 +402,19 @@ class ApiEventsRepository implements EventsRepository {
         .cast<Map<String, dynamic>>()
         .map(_parseEvent)
         .toList();
-    for (final e in [...pending, ...live]) {
-      _events[e.id] = e;
-    }
-    _notify();
-    return EventsOpsQueue(pending: pending, live: live);
+    final reports = ((raw['reports'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(
+          (j) => EventHostReport(
+            id: j['id'] as String,
+            eventId: j['eventId'] as String,
+            eventTitle: j['eventTitle'] as String,
+            organizerName: j['organizerName'] as String,
+            reason: j['reason'] as String,
+          ),
+        )
+        .toList();
+    return EventsOpsQueue(pending: pending, live: live, reports: reports);
   }
 
   @override
@@ -390,6 +426,95 @@ class ApiEventsRepository implements EventsRepository {
       '/v1/events/ops/organizers/$organizerId/suspend',
       auth: true,
       body: {'suspended': suspended},
+    );
+  }
+
+  @override
+  Future<String> uploadScreenshot({
+    required EventScreenshotPurpose purpose,
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+  }) async {
+    final raw = await _client.postMultipart(
+      '/v1/events/media',
+      query: {'scope': purpose.name},
+      bytes: bytes,
+      filename: filename,
+      contentType: contentType,
+      auth: true,
+    ) as Map<String, dynamic>;
+    return raw['id'] as String;
+  }
+
+  @override
+  Future<Uint8List> getScreenshot(String id) =>
+      _client.getBytes('/v1/events/media/private/$id', auth: true);
+
+  @override
+  Future<List<ReservationMessage>> getReservationMessages(
+    String ticketId,
+  ) async {
+    final raw = await _client.get(
+      '/v1/events/reservations/$ticketId/messages',
+      auth: true,
+    );
+    return (raw['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(
+          (j) => ReservationMessage(
+            id: j['id'] as String,
+            senderId: j['senderId'] as String,
+            text: j['text'] as String,
+            mediaId: j['mediaId'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> sendReservationMessage(
+    String ticketId, {
+    String? text,
+    String? mediaId,
+  }) async {
+    await _client.post(
+      '/v1/events/reservations/$ticketId/messages',
+      auth: true,
+      body: {
+        if (text != null) 'text': text,
+        if (mediaId != null) 'mediaId': mediaId,
+      },
+    );
+  }
+
+  @override
+  Future<void> confirmPayment(String eventId, String ticketId) async {
+    await _client.post(
+      '/v1/events/events/$eventId/attendees/$ticketId/confirm-payment',
+      auth: true,
+    );
+  }
+
+  @override
+  Future<void> reportHost(String eventId, String reason) async {
+    await _client.post(
+      '/v1/events/events/$eventId/report-host',
+      auth: true,
+      body: {'reason': reason},
+    );
+  }
+
+  @override
+  Future<void> resolveHostReport(
+    String id,
+    HostReportAction action, {
+    String? note,
+  }) async {
+    await _client.post(
+      '/v1/events/ops/reports/$id/resolve',
+      auth: true,
+      body: {'action': action.name, if (note != null) 'note': note},
     );
   }
 
@@ -427,6 +552,7 @@ class ApiEventsRepository implements EventsRepository {
           .map((e) => '$e')
           .where((e) => e.isNotEmpty)
           .toList(),
+      licenceIds: ((j['licenceIds'] as List?) ?? const []).cast<String>(),
       checkInCode: j['checkInCode'] as String?,
       rejectionReason: j['rejectionReason'] as String?,
       createdAt: parseDt(j['createdAt']),

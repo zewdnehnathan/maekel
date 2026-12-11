@@ -10,20 +10,26 @@ import '../providers/market_providers.dart';
 import '../../../l10n/app_localizations.dart';
 
 class MarketMessagesScreen extends ConsumerWidget {
-  const MarketMessagesScreen({super.key});
+  const MarketMessagesScreen({super.key, this.adId});
+
+  final String? adId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final threads = ref.watch(marketThreadsProvider);
+    final threads = ref
+        .watch(marketThreadsProvider)
+        .where((thread) => adId == null || thread.adId == adId)
+        .toList();
+    final userId = ref.watch(marketUserIdProvider);
     final repo = ref.watch(marketRepositoryProvider);
     final l10n = AppLocalizations.of(context)!;
 
     return MarketShell(
-      title: l10n.marketMessages,
+      title: adId == null
+          ? l10n.marketMessages
+          : repo.getAd(adId!)?.title ?? l10n.marketListingMessages,
       child: threads.isEmpty
-          ? Center(
-              child: Text(AppLocalizations.of(context)!.marketNoChats),
-            )
+          ? Center(child: Text(AppLocalizations.of(context)!.marketNoChats))
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               itemCount: threads.length,
@@ -31,13 +37,19 @@ class MarketMessagesScreen extends ConsumerWidget {
               itemBuilder: (context, index) {
                 final thread = threads[index];
                 final ad = repo.getAd(thread.adId);
-                final messages = repo.getMessages(thread.id);
-                final last = messages.isEmpty ? null : messages.last;
+                final otherId = userId == thread.sellerId
+                    ? thread.buyerId
+                    : thread.sellerId;
+                final otherName = repo.getSeller(otherId)?.name;
+                final participant = thread.participantLabel(
+                  l10n,
+                  userId,
+                  otherName,
+                );
 
                 return InkWell(
-                  onTap: () => context.push(
-                    '${AppRoutes.marketMessages}/${thread.id}',
-                  ),
+                  onTap: () =>
+                      context.push('${AppRoutes.marketMessages}/${thread.id}'),
                   borderRadius: BorderRadius.circular(18),
                   child: GlassPanel(
                     borderRadius: 18,
@@ -52,7 +64,7 @@ class MarketMessagesScreen extends ConsumerWidget {
                             color: MaekelColors.panelLift,
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: ad == null
+                          child: ad == null || ad.photoUrls.isEmpty
                               ? const Icon(Icons.chat_bubble_outline)
                               : Image.network(
                                   ad.photoUrls.first,
@@ -67,14 +79,20 @@ class MarketMessagesScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                ad?.title ?? l10n.marketListing,
+                                ad?.title ??
+                                    '${l10n.marketListing} ${thread.adId.split('-').first.toUpperCase()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                last?.body ?? l10n.marketStartChatting,
+                                participant,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                thread.lastMessage ?? l10n.marketStartChatting,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodyMedium,

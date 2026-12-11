@@ -675,14 +675,7 @@ class ApiMarketRepository implements MarketRepository {
       auth: true,
     ) as Map<String, dynamic>;
     final threadId = raw['threadId'] as String;
-    final threads = await _client.get('/v1/chat/threads', auth: true);
-    _threads
-      ..clear()
-      ..addAll(
-        ((threads as Map)['items'] as List)
-            .cast<Map<String, dynamic>>()
-            .map(_parseThread),
-      );
+    await _refreshThreads();
     await loadMessages(threadId);
     _notify();
     return _threads.firstWhere((t) => t.id == threadId);
@@ -704,7 +697,10 @@ class ApiMarketRepository implements MarketRepository {
     list.add(msg);
     final idx = _threads.indexWhere((t) => t.id == threadId);
     if (idx >= 0) {
-      _threads[idx] = _threads[idx].copyWith(updatedAt: msg.sentAt);
+      _threads[idx] = _threads[idx].copyWith(
+        updatedAt: msg.sentAt,
+        lastMessage: msg.body,
+      );
     }
     _notify();
     return msg;
@@ -842,6 +838,7 @@ class ApiMarketRepository implements MarketRepository {
       adId: j['adId'] as String,
       buyerId: j['buyerId'] as String,
       sellerId: j['sellerId'] as String,
+      lastMessage: j['lastMessage'] as String?,
       updatedAt: DateTime.parse(j['updatedAt'].toString()),
     );
   }

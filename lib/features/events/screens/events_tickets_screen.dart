@@ -10,6 +10,7 @@ import '../../../core/widgets/glass_panel.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import 'reservation_chat_screen.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -81,13 +82,12 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 6),
-                            Text(
-                              t.ticketCode,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(color: MaekelColors.events),
-                            ),
+                            if (t.ticketCode.isNotEmpty)
+                              Text(
+                                t.ticketCode,
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(color: MaekelColors.events),
+                              ),
                             const SizedBox(height: 6),
                             Text(
                               [
@@ -97,11 +97,27 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                     AppLocalizations.of(context)!,
                                     t.subcity!,
                                   ),
-                                'qty ${t.qty}',
-                                t.status.localized(AppLocalizations.of(context)!),
+                                if (t.eventStatus == EventStatus.cancelled)
+                                  EventStatus.cancelled.localized(AppLocalizations.of(context)!)
+                                else ...[
+                                  'qty ${t.qty}',
+                                  t.status.localized(AppLocalizations.of(context)!),
+                                ],
                               ].join(' · '),
                               style: const TextStyle(color: MaekelColors.muted),
                             ),
+                            if (t.paymentMode == EventPaymentMode.prepaid)
+                              TextButton.icon(
+                                onPressed: () => openReservationChat(
+                                  context,
+                                  t.id,
+                                  isHost: false,
+                                ),
+                                icon: const Icon(Icons.chat_outlined),
+                                label: Text(
+                                  AppLocalizations.of(context)!.eventsChatHost,
+                                ),
+                              ),
                           ],
                         ),
                       ),

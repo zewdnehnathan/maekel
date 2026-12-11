@@ -662,6 +662,10 @@ class InMemoryMarketRepository implements MarketRepository {
     if (trimmed.isEmpty) {
       throw ArgumentError('Message empty');
     }
+    final idx = _threads.indexWhere(
+      (t) => t.id == threadId && (t.buyerId == senderId || t.sellerId == senderId),
+    );
+    if (idx < 0) throw StateError('Thread not found');
     final msg = ChatMessage(
       id: _id('msg'),
       threadId: threadId,
@@ -670,10 +674,10 @@ class InMemoryMarketRepository implements MarketRepository {
       sentAt: DateTime.now(),
     );
     _messages.add(msg);
-    final idx = _threads.indexWhere((t) => t.id == threadId);
-    if (idx >= 0) {
-      _threads[idx] = _threads[idx].copyWith(updatedAt: msg.sentAt);
-    }
+    _threads[idx] = _threads[idx].copyWith(
+      updatedAt: msg.sentAt,
+      lastMessage: msg.body,
+    );
     _notify();
     return msg;
   }

@@ -1430,5 +1430,66 @@
     }
   },
   "marketRatingUnavailable": "Retry loading ratings",
-  "marketRatingSaveFailed": "Could not save your rating. Try again."
+  "marketRatingSaveFailed": "Could not save your rating. Try again.",
+  "eventsReturned": "Returned for business licence",
+  "eventsPaymentPending": "Pending payment confirmation",
+  "eventsPrepaidPrice": "ETB {price} · Prepaid",
+  "@eventsPrepaidPrice": {
+    "placeholders": {
+      "price": {
+        "type": "int"
+      }
+    }
+  },
+  "eventsPrepaid": "Prepaid",
+  "eventsPrepaidRequiresPrice": "Enter a price for prepaid reservations.",
+  "eventsReservationType": "Reservation type",
+  "eventsBusinessLicence": "Business licence screenshots",
+  "eventsLicenceResubmitHelp": "Attach a new business licence screenshot to resubmit your event.",
+  "eventsViewLicenceScreenshot": "View business licence screenshot",
+  "eventsAddLicenceScreenshot": "Add business licence screenshot",
+  "eventsRemoveScreenshot": "Remove screenshot",
+  "eventsReportHost": "Report host",
+  "eventsReportSent": "Report sent to Events Ops.",
+  "eventsChatHost": "Chat with host",
+  "eventsChatAttendee": "Chat with attendee",
+  "eventsRequestPrepaid": "Request prepaid reservation",
+  "eventsConfirmPayment": "Confirm payment received",
+  "eventsAttendeeReference": "Attendee {reference}",
+  "@eventsAttendeeReference": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "eventsEditResubmit": "Edit and resubmit",
+  "eventsHostingSuspended": "Your account is suspended from hosting events.",
+  "eventsHostWarning": "Warning from Events Ops",
+  "eventsReturnForLicence": "Request business licence",
+  "eventsReturnRequest": "Return request",
+  "eventsHostReports": "Host reports",
+  "eventsWarnHost": "Warn host",
+  "eventsDismissReport": "Dismiss report",
+  "eventsNoReservationMessages": "No messages yet.",
+  "eventsViewPaymentScreenshot": "View payment screenshot",
+  "eventsSendPaymentScreenshot": "Send payment screenshot",
+  "eventsSendMessage": "Send message",
+  "marketBuyerReference": "Buyer {reference}",
+  "@marketBuyerReference": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "marketSellerReference": "Seller {reference}",
+  "@marketSellerReference": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "marketListingMessages": "Listing conversations"
 }

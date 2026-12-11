@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/events_models.dart';
 
 abstract class EventsRepository {
@@ -28,6 +30,7 @@ abstract class EventsRepository {
     required int priceEtb,
     required EventPaymentMode paymentMode,
     List<String> imageUrls = const [],
+    List<String> licenceIds = const [],
   });
 
   Future<MaekelEvent> updateEvent(
@@ -44,6 +47,7 @@ abstract class EventsRepository {
     int? priceEtb,
     EventPaymentMode? paymentMode,
     List<String>? imageUrls,
+    List<String>? licenceIds,
   });
 
   Future<String> uploadPhoto({
@@ -68,6 +72,30 @@ abstract class EventsRepository {
     String? ticketCode,
     String? ticketId,
     required String doorId,
+  });
+
+  String? get hostWarning;
+  bool get hostSuspended;
+
+  Future<String> uploadScreenshot({
+    required EventScreenshotPurpose purpose,
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+  });
+  Future<Uint8List> getScreenshot(String id);
+  Future<List<ReservationMessage>> getReservationMessages(String ticketId);
+  Future<void> sendReservationMessage(
+    String ticketId, {
+    String? text,
+    String? mediaId,
+  });
+  Future<void> confirmPayment(String eventId, String ticketId);
+  Future<void> reportHost(String eventId, String reason);
+  Future<void> resolveHostReport(
+    String id,
+    HostReportAction action, {
+    String? note,
   });
 
   Future<EventsOpsQueue> getOpsQueue();

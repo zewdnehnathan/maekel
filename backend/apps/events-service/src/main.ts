@@ -40,9 +40,54 @@ const eventStatusSchema = z.enum([
   'pending',
   'approved',
   'rejected',
+  'returned',
   'cancelled',
   'ended',
 ]);
+
+const paymentModeSchema = z.enum(['free', 'pay_at_door', 'prepaid']);
+const mediaIdSchema = z.string().regex(/^[a-f0-9-]+\.(jpg|png|webp|gif)$/i);
+const licenceIdsSchema = z.array(mediaIdSchema).max(8);
+const supportedImages = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+type EventDb = Pick<typeof pool, 'query'>;
+
+async function transaction<T>(run: (db: EventDb) => Promise<T>): Promise<T> {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const result = await run(db);
+    await db.query('COMMIT');
+    return result;
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+async function lockEvent(db: EventDb, id: string) {
+  const result = await db.query(
+    `SELECT e.*, o.suspended_at FROM events e JOIN organizers o ON o.id = e.organizer_id
+     WHERE e.id = $1 FOR UPDATE OF e`,
+    [id],
+  );
+  const event = result.rows[0];
+  if (!event) throw new AppError('Event not found', 404, 'not_found');
+  return event;
+}
+
+async function assertMedia(db: EventDb, owner: string, scope: string, ids: string[]) {
+  if (!ids.length) return;
+  const result = await db.query(
+    `SELECT id FROM media_objects WHERE owner_id = $1 AND scope = $2 AND id = ANY($3)`,
+    [owner, scope, ids],
+  );
+  if (result.rowCount !== new Set(ids).size) {
+    throw new AppError('Invalid screenshot attachment', 400, 'invalid_media');
+  }
+}
 
 async function boot() {
   await ensureDatabase('maekel_events');
@@ -94,8 +139,7 @@ async function boot() {
       status TEXT NOT NULL DEFAULT 'reserved'
         CHECK (status IN ('reserved', 'checked_in', 'cancelled')),
       ticket_code TEXT NOT NULL UNIQUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (event_id, user_id)
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS tickets_user_idx ON tickets (user_id)`,
     `CREATE INDEX IF NOT EXISTS tickets_event_idx ON tickets (event_id)`,
@@ -111,6 +155,41 @@ async function boot() {
       byte_len INT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE events DROP CONSTRAINT IF EXISTS events_payment_mode_check,
+       ADD CONSTRAINT events_payment_mode_check CHECK (payment_mode IN ('free', 'pay_at_door', 'prepaid')),
+       DROP CONSTRAINT IF EXISTS events_status_check,
+       ADD CONSTRAINT events_status_check CHECK (status IN ('draft','pending','approved','rejected','returned','cancelled','ended')),
+       ADD COLUMN IF NOT EXISTS licence_ids TEXT[] NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_event_id_user_id_key,
+       DROP CONSTRAINT IF EXISTS tickets_status_check,
+       ADD CONSTRAINT tickets_status_check CHECK (status IN ('pending','reserved','checked_in','cancelled'))`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS tickets_active_reservation_idx
+       ON tickets (event_id, user_id) WHERE status <> 'cancelled'`,
+    `ALTER TABLE media_objects ADD COLUMN IF NOT EXISTS owner_id UUID,
+       ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'public'`,
+    `CREATE TABLE IF NOT EXISTS reservation_messages (
+      id UUID PRIMARY KEY,
+      ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      sender_id UUID NOT NULL,
+      body TEXT NOT NULL,
+      media_id TEXT UNIQUE REFERENCES media_objects(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS reservation_messages_ticket_idx
+       ON reservation_messages (ticket_id, created_at, id)`,
+    `CREATE TABLE IF NOT EXISTS host_reports (
+      id UUID PRIMARY KEY,
+      event_id UUID NOT NULL REFERENCES events(id),
+      reporter_id UUID NOT NULL,
+      reason TEXT NOT NULL,
+      action TEXT CHECK (action IN ('warn','suspend','dismiss')),
+      resolution_note TEXT,
+      resolved_by UUID,
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS host_reports_open_idx
+       ON host_reports (event_id, reporter_id) WHERE action IS NULL`,
   ]);
   await seed();
 
@@ -128,13 +207,16 @@ async function boot() {
   });
 
   app.post('/v1/events/media', async (req) => {
-    requireAuth(req);
+    const user = requireAuth(req);
+    const { scope } = z.object({
+      scope: z.enum(['public', 'licence', 'payment']).default('public'),
+    }).parse(req.query);
     const file = await req.file();
     if (!file) {
       throw new AppError('No file uploaded', 400, 'validation_error');
     }
     const mime = file.mimetype || '';
-    if (!mime.startsWith('image/')) {
+    if (!supportedImages.has(mime)) {
       throw new AppError('Only image uploads are allowed', 400, 'invalid_media');
     }
     const bytes = await file.toBuffer();
@@ -145,13 +227,13 @@ async function boot() {
     const id = crypto.randomUUID();
     const filename = `${id}${ext}`;
     await pool.query(
-      `INSERT INTO media_objects (id, content_type, bytes, byte_len)
-       VALUES ($1,$2,$3,$4)`,
-      [filename, mime, bytes, bytes.length],
+      `INSERT INTO media_objects (id, content_type, bytes, byte_len, owner_id, scope)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [filename, mime, bytes, bytes.length, user.sub, scope],
     );
     return {
       id: filename,
-      url: `${publicApiBase}/v1/events/media/files/${filename}`,
+      url: scope === 'public' ? `${publicApiBase}/v1/events/media/files/${filename}` : undefined,
       contentType: mime,
     };
   });
@@ -162,7 +244,7 @@ async function boot() {
       throw new AppError('Invalid media path', 400, 'validation_error');
     }
     const res = await pool.query(
-      `SELECT content_type, bytes FROM media_objects WHERE id = $1`,
+      `SELECT content_type, bytes FROM media_objects WHERE id = $1 AND scope = 'public'`,
       [filename],
     );
     if (!res.rowCount) {
@@ -171,6 +253,31 @@ async function boot() {
     const row = res.rows[0] as { content_type: string; bytes: Buffer };
     reply.header('Cache-Control', 'public, max-age=86400');
     return reply.type(row.content_type).send(row.bytes);
+  });
+
+  app.get('/v1/events/media/private/:filename', async (req, reply) => {
+    const user = requireAuth(req);
+    const { filename } = z.object({ filename: mediaIdSchema }).parse(req.params);
+    const isOps = opsStaff.some((role) => user.roles.includes(role));
+    const result = await pool.query(
+      `SELECT m.content_type, m.bytes FROM media_objects m
+       WHERE m.id = $1 AND (
+         (m.scope = 'licence' AND (m.owner_id = $2 OR ($3 AND EXISTS (
+           SELECT 1 FROM events e WHERE m.id = ANY(e.licence_ids)
+         ))))
+         OR (m.scope = 'payment' AND EXISTS (
+           SELECT 1 FROM reservation_messages rm
+           JOIN tickets t ON t.id = rm.ticket_id
+           JOIN events e ON e.id = t.event_id
+           WHERE rm.media_id = m.id AND $2 IN (t.user_id, e.organizer_id)
+         ))
+       )`,
+      [filename, user.sub, isOps],
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError('Media not found', 404, 'not_found');
+    return reply.header('Cache-Control', 'private, no-store')
+      .header('X-Content-Type-Options', 'nosniff').type(row.content_type).send(row.bytes);
   });
 
   app.get('/v1/events/categories', async () => {
@@ -287,24 +394,18 @@ async function boot() {
         endsAt: z.string().optional().nullable(),
         capacity: z.number().int().min(1).max(50000),
         priceEtb: z.number().int().min(0).max(1_000_000).default(0),
-        paymentMode: z.enum(['free', 'pay_at_door']).default('free'),
+        paymentMode: paymentModeSchema.default('free'),
         coverUrl: z.string().url().optional().nullable(),
         imageUrls: z.array(z.string().url()).max(8).optional(),
+        licenceIds: licenceIdsSchema.optional(),
       })
       .parse(req.body ?? {});
 
     const organizer = await ensureOrganizer(user.sub, user.phone);
-    if (organizer.suspended_at) {
-      throw new AppError('Organizer suspended', 403, 'suspended');
-    }
     await assertCategory(body.categoryId);
-    if (body.priceEtb > 0 && body.paymentMode === 'free') {
-      throw new AppError(
-        'Paid events must use pay_at_door',
-        400,
-        'invalid_payment',
-      );
-    }
+    validatePayment(body.priceEtb, body.paymentMode);
+    const licenceIds = [...new Set(body.licenceIds ?? [])];
+    await assertMedia(pool, user.sub, 'licence', licenceIds);
 
     const imageUrls = normalizeImageUrls(body.imageUrls, body.coverUrl);
     const id = crypto.randomUUID();
@@ -313,11 +414,10 @@ async function boot() {
       `INSERT INTO events (
          id, organizer_id, category_id, title, description,
          venue_name, venue_address, subcity, starts_at, ends_at,
-         capacity, price_etb, payment_mode, status, cover_url, image_urls, check_in_code
-       ) VALUES (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10::timestamptz,
-         $11,$12,$13,'pending',$14,$15,$16
-       )
+         capacity, price_etb, payment_mode, status, cover_url, image_urls, check_in_code, licence_ids
+       ) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10::timestamptz,
+         $11,$12,$13,'pending',$14,$15,$16,$17
+       FROM organizers WHERE id = $2 AND suspended_at IS NULL
        RETURNING *`,
       [
         id,
@@ -336,10 +436,13 @@ async function boot() {
         imageUrls[0] ?? null,
         imageUrls,
         checkInCode,
+        licenceIds,
       ],
     );
+    if (!res.rowCount) throw new AppError('Organizer suspended', 403, 'suspended');
     return mapEvent(await enrichEvent(res.rows[0]), {
       includeCheckInCode: true,
+      includeLicence: true,
     });
   });
 
@@ -358,166 +461,180 @@ async function boot() {
         endsAt: z.string().optional().nullable(),
         capacity: z.number().int().min(1).max(50000).optional(),
         priceEtb: z.number().int().min(0).max(1_000_000).optional(),
-        paymentMode: z.enum(['free', 'pay_at_door']).optional(),
+        paymentMode: paymentModeSchema.optional(),
         coverUrl: z.string().url().optional().nullable(),
         imageUrls: z.array(z.string().url()).max(8).optional(),
+        licenceIds: licenceIdsSchema.optional(),
       })
       .parse(req.body ?? {});
 
-    const existing = await getEventRow(id);
-    if (!existing) throw new AppError('Event not found', 404, 'not_found');
-    const isOps = opsStaff.some((r) => user.roles.includes(r));
-    if (existing.organizer_id !== user.sub && !isOps) {
-      throw new AppError('Forbidden', 403, 'forbidden');
-    }
-    const existingStatus = String(existing.status);
-    if (
-      ['cancelled', 'ended'].includes(existingStatus) ||
-      (existingStatus === 'approved' && !isOps && body.capacity == null)
-    ) {
-      // Organizer may bump capacity on live events; other edits re-pending.
-    }
-    if (body.categoryId) await assertCategory(body.categoryId);
-
-    const nextPrice = Number(body.priceEtb ?? existing.price_etb);
-    const nextPay = String(body.paymentMode ?? existing.payment_mode);
-    if (nextPrice > 0 && nextPay === 'free') {
-      throw new AppError(
-        'Paid events must use pay_at_door',
-        400,
-        'invalid_payment',
-      );
-    }
-
-    const sold = await ticketsSold(id);
-    const nextCapacity = Number(body.capacity ?? existing.capacity);
-    if (nextCapacity < sold) {
-      throw new AppError(
-        `Capacity cannot be below tickets sold (${sold})`,
-        400,
-        'capacity',
-      );
-    }
-
-    const imagesProvided =
-      body.imageUrls !== undefined || body.coverUrl !== undefined;
-    const nextImages = imagesProvided
-      ? normalizeImageUrls(
-          body.imageUrls ??
-            ((existing.image_urls as string[] | null) ?? undefined),
-          body.coverUrl,
-        )
-      : null;
-
-    let nextStatus = existing.status as string;
-    const materialEdit =
-      body.title != null ||
-      body.description != null ||
-      body.venueName != null ||
-      body.venueAddress != null ||
-      body.subcity != null ||
-      body.startsAt != null ||
-      body.endsAt !== undefined ||
-      body.categoryId != null ||
-      body.priceEtb != null ||
-      body.paymentMode != null ||
-      imagesProvided;
-    if (materialEdit && existing.organizer_id === user.sub && !isOps) {
-      if (existing.status === 'approved' || existing.status === 'rejected') {
-        nextStatus = 'pending';
+    const row = await transaction(async (db) => {
+      const existing = await lockEvent(db, id);
+      const isOps = opsStaff.some((role) => user.roles.includes(role));
+      const isHost = existing.organizer_id === user.sub;
+      if (!isHost && !isOps) throw new AppError('Forbidden', 403, 'forbidden');
+      if (existing.suspended_at && !isOps) {
+        throw new AppError('Organizer suspended', 403, 'suspended');
       }
-    }
+      if (['cancelled', 'ended'].includes(existing.status)) {
+        throw new AppError('This event is closed', 409, 'invalid_status');
+      }
+      if (body.categoryId) await assertCategory(body.categoryId, db);
+      const nextPrice = body.priceEtb ?? existing.price_etb;
+      const nextPay = body.paymentMode ?? existing.payment_mode;
+      validatePayment(nextPrice, nextPay);
+      const sold = await ticketsSold(id, db);
+      if (nextPay !== existing.payment_mode || nextPrice !== existing.price_etb) {
+        const reservations = await db.query('SELECT 1 FROM tickets WHERE event_id = $1 LIMIT 1', [id]);
+        if (reservations.rowCount) {
+          throw new AppError('Price and reservation type are fixed once seats are reserved', 409, 'reservations_exist');
+        }
+      }
+      const nextCapacity = body.capacity ?? existing.capacity;
+      if (nextCapacity < sold) {
+        throw new AppError(`Capacity cannot be below reserved seats (${sold})`, 400, 'capacity');
+      }
+      const licenceIds = body.licenceIds === undefined
+        ? existing.licence_ids as string[]
+        : [...new Set(body.licenceIds)];
+      if (body.licenceIds !== undefined) {
+        await assertMedia(db, existing.organizer_id, 'licence', licenceIds);
+      }
+      if (existing.status === 'returned' &&
+          !licenceIds.some((id) => !existing.licence_ids.includes(id))) {
+        throw new AppError('Attach a new business licence screenshot before resubmitting', 400, 'licence_required');
+      }
 
-    const res = await pool.query(
-      `UPDATE events SET
-         category_id = COALESCE($2, category_id),
-         title = COALESCE($3, title),
-         description = COALESCE($4, description),
-         venue_name = COALESCE($5, venue_name),
-         venue_address = COALESCE($6, venue_address),
-         subcity = COALESCE($7, subcity),
-         starts_at = COALESCE($8::timestamptz, starts_at),
-         ends_at = CASE WHEN $9::boolean THEN $10::timestamptz ELSE ends_at END,
-         capacity = COALESCE($11, capacity),
-         price_etb = COALESCE($12, price_etb),
-         payment_mode = COALESCE($13, payment_mode),
-         cover_url = CASE WHEN $14::boolean THEN $15 ELSE cover_url END,
-         image_urls = CASE WHEN $14::boolean THEN $16 ELSE image_urls END,
-         status = $17,
-         updated_at = NOW()
-       WHERE id = $1
-       RETURNING *`,
-      [
-        id,
-        body.categoryId ?? null,
-        body.title?.trim() ?? null,
-        body.description?.trim() ?? null,
-        body.venueName?.trim() ?? null,
-        body.venueAddress?.trim() ?? null,
-        body.subcity ?? null,
-        body.startsAt ?? null,
-        body.endsAt !== undefined,
-        body.endsAt ?? null,
-        body.capacity ?? null,
-        body.priceEtb ?? null,
-        body.paymentMode ?? null,
-        imagesProvided,
-        nextImages?.[0] ?? null,
-        nextImages ?? [],
-        nextStatus,
-      ],
-    );
-    return mapEvent(await enrichEvent(res.rows[0]));
+      const imagesProvided =
+        body.imageUrls !== undefined || body.coverUrl !== undefined;
+      const nextImages = imagesProvided
+        ? normalizeImageUrls(
+            body.imageUrls ??
+              ((existing.image_urls as string[] | null) ?? undefined),
+            body.coverUrl,
+          )
+        : null;
+
+      let nextStatus = existing.status as string;
+      const materialEdit =
+        body.title != null ||
+        body.description != null ||
+        body.venueName != null ||
+        body.venueAddress != null ||
+        body.subcity != null ||
+        body.startsAt != null ||
+        body.endsAt !== undefined ||
+        body.categoryId != null ||
+        body.priceEtb != null ||
+        body.paymentMode != null ||
+        imagesProvided || body.licenceIds !== undefined;
+      if (existing.status === 'returned') nextStatus = 'pending';
+      if (materialEdit && existing.organizer_id === user.sub && !isOps) {
+        if (existing.status === 'approved' || existing.status === 'rejected') {
+          nextStatus = 'pending';
+        }
+      }
+
+      const res = await db.query(
+        `UPDATE events SET
+           category_id = COALESCE($2, category_id),
+           title = COALESCE($3, title),
+           description = COALESCE($4, description),
+           venue_name = COALESCE($5, venue_name),
+           venue_address = COALESCE($6, venue_address),
+           subcity = COALESCE($7, subcity),
+           starts_at = COALESCE($8::timestamptz, starts_at),
+           ends_at = CASE WHEN $9::boolean THEN $10::timestamptz ELSE ends_at END,
+           capacity = COALESCE($11, capacity),
+           price_etb = COALESCE($12, price_etb),
+           payment_mode = COALESCE($13, payment_mode),
+           cover_url = CASE WHEN $14::boolean THEN $15 ELSE cover_url END,
+           image_urls = CASE WHEN $14::boolean THEN $16 ELSE image_urls END,
+           status = $17,
+           licence_ids = $18,
+           rejection_reason = CASE WHEN status = 'returned' THEN NULL ELSE rejection_reason END,
+           updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [
+          id,
+          body.categoryId ?? null,
+          body.title?.trim() ?? null,
+          body.description?.trim() ?? null,
+          body.venueName?.trim() ?? null,
+          body.venueAddress?.trim() ?? null,
+          body.subcity ?? null,
+          body.startsAt ?? null,
+          body.endsAt !== undefined,
+          body.endsAt ?? null,
+          body.capacity ?? null,
+          body.priceEtb ?? null,
+          body.paymentMode ?? null,
+          imagesProvided,
+          nextImages?.[0] ?? null,
+          nextImages ?? [],
+          nextStatus,
+          licenceIds,
+        ],
+      );
+      return res.rows[0];
+    });
+    return mapEvent(await enrichEvent(row), { includeLicence: true });
   });
 
   app.patch('/v1/events/events/:id/status', async (req) => {
     const user = requireAuth(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z
-      .object({
-        status: eventStatusSchema,
-        reason: z.string().max(500).optional(),
-      })
-      .parse(req.body ?? {});
+    const body = z.object({
+      status: eventStatusSchema,
+      reason: z.string().trim().max(500).optional(),
+    }).parse(req.body ?? {});
+    const isOps = opsStaff.some((role) => user.roles.includes(role));
 
-    const existing = await getEventRow(id);
-    if (!existing) throw new AppError('Event not found', 404, 'not_found');
-    const isOps = opsStaff.some((r) => user.roles.includes(r));
-    const isOwner = existing.organizer_id === user.sub;
-
-    if (body.status === 'approved' || body.status === 'rejected') {
-      requireRole(user, [...opsStaff]);
-    } else if (body.status === 'cancelled') {
-      if (!isOwner && !isOps) {
+    const row = await transaction(async (db) => {
+      const event = await lockEvent(db, id);
+      if (!isOps && event.organizer_id !== user.sub) {
         throw new AppError('Forbidden', 403, 'forbidden');
       }
-    } else if (body.status === 'pending') {
-      if (!isOwner && !isOps) {
-        throw new AppError('Forbidden', 403, 'forbidden');
+      const status = body.status;
+      const review = ['approved', 'rejected', 'returned'].includes(status);
+      if (review) requireRole(user, [...opsStaff]);
+      const valid = review
+        ? event.status === 'pending'
+        : status === 'cancelled'
+          ? ['pending', 'approved', 'returned'].includes(event.status)
+          : status === 'ended' && event.status === 'approved';
+      if (!valid) throw new AppError('Invalid status transition', 409, 'invalid_status');
+      if (status === 'approved' && event.suspended_at) {
+        throw new AppError('Organizer suspended', 403, 'suspended');
       }
-    } else if (body.status === 'ended') {
-      if (!isOwner && !isOps) {
-        throw new AppError('Forbidden', 403, 'forbidden');
+      if (!isOps && event.payment_mode === 'prepaid') {
+        throw new AppError('Events Ops must cancel or complete prepaid events', 403, 'prepaid_event');
       }
-    } else {
-      throw new AppError('Invalid status transition', 400, 'invalid_status');
-    }
-
-    const res = await pool.query(
-      `UPDATE events SET
-         status = $2,
-         rejection_reason = CASE WHEN $2 = 'rejected' THEN $3 ELSE rejection_reason END,
-         updated_at = NOW()
-       WHERE id = $1
-       RETURNING *`,
-      [id, body.status, body.reason ?? null],
-    );
-    return mapEvent(await enrichEvent(res.rows[0]));
+      if (status === 'ended' && new Date(event.ends_at ?? event.starts_at).getTime() > Date.now()) {
+        throw new AppError('Only past events can be completed', 409, 'event_not_past');
+      }
+      const res = await db.query(
+        `UPDATE events SET status = $2, rejection_reason = $3, updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [id, status, status === 'returned'
+          ? body.reason || 'Upload business licence screenshots and resubmit.'
+          : body.reason ?? null],
+      );
+      return res.rows[0];
+    });
+    return mapEvent(await enrichEvent(row), { includeLicence: true });
   });
 
   app.get('/v1/events/my-events', async (req) => {
     const user = requireAuth(req);
-    await ensureOrganizer(user.sub, user.phone);
+    const organizer = await ensureOrganizer(user.sub, user.phone);
+    const warning = await pool.query(
+      `SELECT r.resolution_note FROM host_reports r JOIN events e ON e.id = r.event_id
+       WHERE e.organizer_id = $1 AND r.action = 'warn'
+       ORDER BY r.resolved_at DESC LIMIT 1`,
+      [user.sub],
+    );
     const res = await pool.query(
       `SELECT e.*, o.display_name AS organizer_name, o.phone_e164 AS organizer_phone,
               c.name AS category_name,
@@ -533,7 +650,9 @@ async function boot() {
       [user.sub],
     );
     return {
-      items: res.rows.map((r) => mapEvent(r, { includeCheckInCode: true })),
+      items: res.rows.map((r) => mapEvent(r, { includeCheckInCode: true, includeLicence: true })),
+      warning: warning.rows[0]?.resolution_note ?? null,
+      suspended: !!organizer.suspended_at,
     };
   });
 
@@ -555,7 +674,7 @@ async function boot() {
         userId: r.user_id,
         qty: r.qty,
         status: r.status,
-        ticketCode: r.ticket_code,
+        ticketCode: r.status === 'pending' ? '' : r.ticket_code,
         createdAt: r.created_at,
         eventTitle: r.title,
         venueName: r.venue_name,
@@ -575,55 +694,42 @@ async function boot() {
       .object({ qty: z.number().int().min(1).max(20).default(1) })
       .parse(req.body ?? {});
 
-    const event = await getEventRow(id);
-    if (!event) throw new AppError('Event not found', 404, 'not_found');
-    if (event.status !== 'approved') {
-      throw new AppError('Event is not open for RSVP', 400, 'not_open');
-    }
-    if (event.organizer_id === user.sub) {
-      throw new AppError('Organizers cannot RSVP to their own event', 400, 'own_event');
-    }
-
-    const existing = await pool.query(
-      `SELECT * FROM tickets WHERE event_id = $1 AND user_id = $2`,
-      [id, user.sub],
-    );
-    if (existing.rowCount && existing.rows[0].status !== 'cancelled') {
-      throw new AppError('Already RSVPed', 409, 'already_rsvped');
-    }
-
-    const sold = await ticketsSold(id);
-    if (sold + body.qty > Number(event.capacity)) {
-      throw new AppError('Sold out', 409, 'sold_out');
-    }
-
-    const ticketId = crypto.randomUUID();
-    const ticketCode = `MK-${randomCode(8)}`;
-    let row;
-    if (existing.rowCount) {
-      const updated = await pool.query(
-        `UPDATE tickets SET qty = $2, status = 'reserved', ticket_code = $3
-         WHERE id = $1
-         RETURNING *`,
-        [existing.rows[0].id, body.qty, ticketCode],
+    const row = await transaction(async (db) => {
+      const event = await lockEvent(db, id);
+      if (event.status !== 'approved' || event.suspended_at ||
+          new Date(event.ends_at ?? event.starts_at).getTime() <= Date.now()) {
+        throw new AppError('Event is not open for RSVP', 400, 'not_open');
+      }
+      if (event.organizer_id === user.sub) {
+        throw new AppError('Organizers cannot RSVP to their own event', 400, 'own_event');
+      }
+      const existing = await db.query(
+        `SELECT 1 FROM tickets WHERE event_id = $1 AND user_id = $2 AND status <> 'cancelled'`,
+        [id, user.sub],
       );
-      row = updated.rows[0];
-    } else {
-      const inserted = await pool.query(
+      if (existing.rowCount) {
+        throw new AppError('Already RSVPed', 409, 'already_rsvped');
+      }
+      if (await ticketsSold(id, db) + body.qty > event.capacity) {
+        throw new AppError('Sold out', 409, 'sold_out');
+      }
+
+      const result = await db.query(
         `INSERT INTO tickets (id, event_id, user_id, qty, status, ticket_code)
-         VALUES ($1,$2,$3,$4,'reserved',$5)
+         VALUES ($1,$2,$3,$4,$5,$6)
          RETURNING *`,
-        [ticketId, id, user.sub, body.qty, ticketCode],
+        [crypto.randomUUID(), id, user.sub, body.qty,
+          event.payment_mode === 'prepaid' ? 'pending' : 'reserved', `MK-${randomCode(8)}`],
       );
-      row = inserted.rows[0];
-    }
+      return result.rows[0];
+    });
     return {
       id: row.id,
       eventId: row.event_id,
       userId: row.user_id,
       qty: row.qty,
       status: row.status,
-      ticketCode: row.ticket_code,
+      ticketCode: row.status === 'pending' ? '' : row.ticket_code,
       createdAt: row.created_at,
     };
   });
@@ -633,7 +739,7 @@ async function boot() {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const res = await pool.query(
       `UPDATE tickets SET status = 'cancelled'
-       WHERE event_id = $1 AND user_id = $2 AND status = 'reserved'
+       WHERE event_id = $1 AND user_id = $2 AND status IN ('pending', 'reserved')
        RETURNING *`,
       [id, user.sub],
     );
@@ -665,7 +771,7 @@ async function boot() {
         userId: r.user_id,
         qty: r.qty,
         status: r.status,
-        ticketCode: r.ticket_code,
+        ticketCode: r.status === 'pending' ? '' : r.ticket_code,
         doorId: r.door_id ?? null,
         checkedInAt: r.checked_in_at ?? null,
         checkedInBy: r.checked_in_by ?? null,
@@ -675,6 +781,121 @@ async function boot() {
       ticketsSold: await ticketsSold(id),
       capacity: event.capacity,
     };
+  });
+
+  app.post('/v1/events/events/:id/attendees/:ticketId/confirm-payment', async (req) => {
+    const user = requireAuth(req);
+    const { id, ticketId } = z.object({
+      id: z.string().uuid(), ticketId: z.string().uuid(),
+    }).parse(req.params);
+
+    await transaction(async (db) => {
+      const event = await lockEvent(db, id);
+      if (event.organizer_id !== user.sub) throw new AppError('Forbidden', 403, 'forbidden');
+      if (event.payment_mode !== 'prepaid' || !['approved', 'ended'].includes(event.status)) {
+        throw new AppError('This event cannot accept payment confirmation', 409, 'invalid_status');
+      }
+      const result = await db.query(
+        `UPDATE tickets SET status = 'reserved'
+         WHERE id = $1 AND event_id = $2 AND status = 'pending' RETURNING id`,
+        [ticketId, id],
+      );
+      if (!result.rowCount) {
+        const existing = await db.query(
+          `SELECT 1 FROM tickets WHERE id = $1 AND event_id = $2
+           AND status IN ('reserved', 'checked_in')`,
+          [ticketId, id],
+        );
+        if (!existing.rowCount) throw new AppError('No pending reservation', 409, 'invalid_status');
+      }
+    });
+    return { ok: true };
+  });
+
+  app.get('/v1/events/reservations/:ticketId/messages', async (req) => {
+    const user = requireAuth(req);
+    const { ticketId } = z.object({ ticketId: z.string().uuid() }).parse(req.params);
+    await requireReservationParticipant(ticketId, user.sub);
+    const result = await pool.query(
+      `SELECT * FROM reservation_messages WHERE ticket_id = $1 ORDER BY created_at, id`,
+      [ticketId],
+    );
+    return { items: result.rows.map(mapReservationMessage) };
+  });
+
+  app.post('/v1/events/reservations/:ticketId/messages', async (req) => {
+    const user = requireAuth(req);
+    const { ticketId } = z.object({ ticketId: z.string().uuid() }).parse(req.params);
+    const body = z.object({
+      text: z.string().trim().max(2000).default(''),
+      mediaId: mediaIdSchema.optional(),
+    }).refine((msg) => msg.text.length > 0 || msg.mediaId !== undefined).parse(req.body ?? {});
+
+    await requireReservationParticipant(ticketId, user.sub);
+    if (body.mediaId) await assertMedia(pool, user.sub, 'payment', [body.mediaId]);
+    const result = await pool.query(
+      `INSERT INTO reservation_messages (id, ticket_id, sender_id, body, media_id)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (media_id) DO NOTHING RETURNING *`,
+      [crypto.randomUUID(), ticketId, user.sub, body.text, body.mediaId ?? null],
+    );
+    if (result.rowCount) return mapReservationMessage(result.rows[0]);
+    const prior = await pool.query(
+      `SELECT * FROM reservation_messages WHERE media_id = $1 AND ticket_id = $2 AND sender_id = $3`,
+      [body.mediaId, ticketId, user.sub],
+    );
+    if (!prior.rowCount) throw new AppError('Screenshot is already attached', 409, 'invalid_media');
+    return mapReservationMessage(prior.rows[0]);
+  });
+
+  app.post('/v1/events/events/:id/report-host', async (req) => {
+    const user = requireAuth(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { reason } = z.object({ reason: z.string().trim().min(1).max(1000) }).parse(req.body ?? {});
+    const result = await pool.query(
+      `SELECT organizer_id FROM events WHERE id = $1 AND status IN ('approved','ended','cancelled')`,
+      [id],
+    );
+    if (!result.rowCount) throw new AppError('Event not found', 404, 'not_found');
+    if (result.rows[0].organizer_id === user.sub) {
+      throw new AppError('You cannot report your own event', 400, 'own_event');
+    }
+    await pool.query(
+      `INSERT INTO host_reports (id, event_id, reporter_id, reason) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (event_id, reporter_id) WHERE action IS NULL DO NOTHING`,
+      [crypto.randomUUID(), id, user.sub, reason],
+    );
+    return { ok: true };
+  });
+
+  app.post('/v1/events/ops/reports/:id/resolve', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...opsStaff]);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { action, note } = z.object({
+      action: z.enum(['warn', 'suspend', 'dismiss']),
+      note: z.string().trim().min(1).max(500).optional(),
+    }).parse(req.body ?? {});
+    if (action === 'warn' && !note) {
+      throw new AppError('Enter a warning for the host', 400, 'validation_error');
+    }
+    await transaction(async (db) => {
+      const result = await db.query(
+        `UPDATE host_reports r SET action = $2, resolution_note = $3,
+           resolved_by = $4, resolved_at = NOW()
+         FROM events e WHERE r.event_id = e.id AND r.id = $1 AND r.action IS NULL
+         RETURNING e.organizer_id`,
+        [id, action, note ?? null, user.sub],
+      );
+      if (!result.rowCount) throw new AppError('Open report not found', 404, 'not_found');
+      if (action === 'suspend') {
+        await db.query(
+          `UPDATE organizers SET suspended_at = COALESCE(suspended_at, NOW()) WHERE id = $1`,
+          [result.rows[0].organizer_id],
+        );
+      }
+    });
+    return { ok: true };
   });
 
   app.post('/v1/events/events/:id/check-in', async (req) => {
@@ -718,6 +939,9 @@ async function boot() {
       throw new AppError('ticketCode or ticketId required', 400, 'validation');
     }
     if (!ticket) throw new AppError('Ticket not found', 404, 'not_found');
+    if (ticket.status === 'pending') {
+      throw new AppError('Payment is still pending', 409, 'payment_pending');
+    }
     if (ticket.status === 'cancelled') {
       throw new AppError('Ticket cancelled', 400, 'cancelled');
     }
@@ -736,10 +960,11 @@ async function boot() {
          door_id = $2,
          checked_in_at = NOW(),
          checked_in_by = $3
-       WHERE id = $1
+       WHERE id = $1 AND status = 'reserved'
        RETURNING *`,
       [ticket.id, doorId, user.sub],
     );
+    if (!updated.rowCount) throw new AppError('Ticket status changed', 409, 'ticket_changed');
     return {
       id: updated.rows[0].id,
       status: updated.rows[0].status,
@@ -780,9 +1005,19 @@ async function boot() {
        ORDER BY e.starts_at ASC
        LIMIT 100`,
     );
+    const reports = await pool.query(
+      `SELECT r.id, r.event_id, r.reason, e.title, o.display_name
+       FROM host_reports r JOIN events e ON e.id = r.event_id
+       JOIN organizers o ON o.id = e.organizer_id
+       WHERE r.action IS NULL ORDER BY r.created_at LIMIT 100`,
+    );
     return {
-      pending: pending.rows.map((r) => mapEvent(r)),
-      live: live.rows.map((r) => mapEvent(r)),
+      reports: reports.rows.map((r) => ({
+        id: r.id, eventId: r.event_id, eventTitle: r.title,
+        organizerName: r.display_name, reason: r.reason,
+      })),
+      pending: pending.rows.map((r) => mapEvent(r, { includeLicence: true })),
+      live: live.rows.map((r) => mapEvent(r, { includeLicence: true })),
     };
   });
 
@@ -846,6 +1081,25 @@ async function boot() {
   await listen(app, port);
 }
 
+async function requireReservationParticipant(ticketId: string, userId: string) {
+  const result = await pool.query(
+    `SELECT 1 FROM tickets t JOIN events e ON e.id = t.event_id
+     WHERE t.id = $1 AND e.payment_mode = 'prepaid' AND $2 IN (t.user_id, e.organizer_id)`,
+    [ticketId, userId],
+  );
+  if (!result.rowCount) throw new AppError('Reservation not found', 404, 'not_found');
+}
+
+function mapReservationMessage(row: Record<string, unknown>) {
+  return { id: row.id, senderId: row.sender_id, text: row.body, mediaId: row.media_id };
+}
+
+function validatePayment(price: number, mode: string) {
+  if ((price > 0 && mode === 'free') || (price === 0 && mode === 'prepaid')) {
+    throw new AppError('Prepaid reservations require a price and free events must have zero price', 400, 'invalid_payment');
+  }
+}
+
 function normalizeImageUrls(
   imageUrls: string[] | undefined,
   coverUrl: string | null | undefined,
@@ -871,7 +1125,7 @@ function extensionForMime(mime: string): string {
 
 function mapEvent(
   r: Record<string, unknown>,
-  opts: { includeCheckInCode?: boolean } = {},
+  opts: { includeCheckInCode?: boolean; includeLicence?: boolean } = {},
 ) {
   const imageUrls = normalizeImageUrls(
     (r.image_urls as string[] | null | undefined) ?? undefined,
@@ -899,7 +1153,8 @@ function mapEvent(
     coverUrl: imageUrls[0] ?? r.cover_url ?? null,
     imageUrls,
     checkInCode: opts.includeCheckInCode ? r.check_in_code : undefined,
-    rejectionReason: r.rejection_reason,
+    licenceIds: opts.includeLicence ? r.licence_ids : undefined,
+    rejectionReason: r.status === 'returned' && !opts.includeLicence ? undefined : r.rejection_reason,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -940,8 +1195,8 @@ async function getEventRow(id: string) {
   return res.rows[0] as Record<string, unknown> | undefined;
 }
 
-async function ticketsSold(eventId: string): Promise<number> {
-  const res = await pool.query(
+async function ticketsSold(eventId: string, db: EventDb = pool): Promise<number> {
+  const res = await db.query(
     `SELECT COALESCE(SUM(qty), 0)::int AS sold
      FROM tickets WHERE event_id = $1 AND status <> 'cancelled'`,
     [eventId],
@@ -950,21 +1205,18 @@ async function ticketsSold(eventId: string): Promise<number> {
 }
 
 async function ensureOrganizer(userId: string, phone: string) {
-  const existing = await pool.query(`SELECT * FROM organizers WHERE id = $1`, [
-    userId,
-  ]);
-  if (existing.rowCount) return existing.rows[0];
-  const inserted = await pool.query(
+  const result = await pool.query(
     `INSERT INTO organizers (id, phone_e164, display_name)
-     VALUES ($1, $2, $3)
+     VALUES ($1, $2, $2)
+     ON CONFLICT (id) DO UPDATE SET phone_e164 = EXCLUDED.phone_e164
      RETURNING *`,
-    [userId, phone, phone],
+    [userId, phone],
   );
-  return inserted.rows[0];
+  return result.rows[0];
 }
 
-async function assertCategory(id: string) {
-  const res = await pool.query(`SELECT id FROM categories WHERE id = $1`, [id]);
+async function assertCategory(id: string, db: EventDb = pool) {
+  const res = await db.query(`SELECT id FROM categories WHERE id = $1`, [id]);
   if (!res.rowCount) {
     throw new AppError('Unknown category', 400, 'invalid_category');
   }

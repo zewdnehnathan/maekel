@@ -124,6 +124,7 @@ final marketThreadsProvider = Provider<List<ChatThread>>((ref) {
 
 final marketMessagesProvider =
     Provider.family<List<ChatMessage>, String>((ref, threadId) {
-  ref.watch(marketChangeTickProvider);
+  final threads = ref.watch(marketThreadsProvider);
+  if (!threads.any((thread) => thread.id == threadId)) return const [];
   return ref.watch(marketRepositoryProvider).getMessages(threadId);
 });

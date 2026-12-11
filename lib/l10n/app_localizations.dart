@@ -4188,6 +4188,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save your rating. Try again.'**
   String get marketRatingSaveFailed;
+
+  /// No description provided for @eventsReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned for business licence'**
+  String get eventsReturned;
+
+  /// No description provided for @eventsPaymentPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending payment confirmation'**
+  String get eventsPaymentPending;
+
+  /// No description provided for @eventsPrepaidPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'ETB {price} · Prepaid'**
+  String eventsPrepaidPrice(int price);
+
+  /// No description provided for @eventsPrepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepaid'**
+  String get eventsPrepaid;
+
+  /// No description provided for @eventsPrepaidRequiresPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a price for prepaid reservations.'**
+  String get eventsPrepaidRequiresPrice;
+
+  /// No description provided for @eventsReservationType.
+  ///
+  /// In en, this message translates to:
+  /// **'Reservation type'**
+  String get eventsReservationType;
+
+  /// No description provided for @eventsBusinessLicence.
+  ///
+  /// In en, this message translates to:
+  /// **'Business licence screenshots'**
+  String get eventsBusinessLicence;
+
+  /// No description provided for @eventsLicenceResubmitHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a new business licence screenshot to resubmit your event.'**
+  String get eventsLicenceResubmitHelp;
+
+  /// No description provided for @eventsViewLicenceScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'View business licence screenshot'**
+  String get eventsViewLicenceScreenshot;
+
+  /// No description provided for @eventsAddLicenceScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Add business licence screenshot'**
+  String get eventsAddLicenceScreenshot;
+
+  /// No description provided for @eventsRemoveScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove screenshot'**
+  String get eventsRemoveScreenshot;
+
+  /// No description provided for @eventsReportHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Report host'**
+  String get eventsReportHost;
+
+  /// No description provided for @eventsReportSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Report sent to Events Ops.'**
+  String get eventsReportSent;
+
+  /// No description provided for @eventsChatHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with host'**
+  String get eventsChatHost;
+
+  /// No description provided for @eventsChatAttendee.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with attendee'**
+  String get eventsChatAttendee;
+
+  /// No description provided for @eventsRequestPrepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Request prepaid reservation'**
+  String get eventsRequestPrepaid;
+
+  /// No description provided for @eventsConfirmPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm payment received'**
+  String get eventsConfirmPayment;
+
+  /// No description provided for @eventsAttendeeReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendee {reference}'**
+  String eventsAttendeeReference(String reference);
+
+  /// No description provided for @eventsEditResubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit and resubmit'**
+  String get eventsEditResubmit;
+
+  /// No description provided for @eventsHostingSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is suspended from hosting events.'**
+  String get eventsHostingSuspended;
+
+  /// No description provided for @eventsHostWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning from Events Ops'**
+  String get eventsHostWarning;
+
+  /// No description provided for @eventsReturnForLicence.
+  ///
+  /// In en, this message translates to:
+  /// **'Request business licence'**
+  String get eventsReturnForLicence;
+
+  /// No description provided for @eventsReturnRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Return request'**
+  String get eventsReturnRequest;
+
+  /// No description provided for @eventsHostReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Host reports'**
+  String get eventsHostReports;
+
+  /// No description provided for @eventsWarnHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Warn host'**
+  String get eventsWarnHost;
+
+  /// No description provided for @eventsDismissReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss report'**
+  String get eventsDismissReport;
+
+  /// No description provided for @eventsNoReservationMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet.'**
+  String get eventsNoReservationMessages;
+
+  /// No description provided for @eventsViewPaymentScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'View payment screenshot'**
+  String get eventsViewPaymentScreenshot;
+
+  /// No description provided for @eventsSendPaymentScreenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Send payment screenshot'**
+  String get eventsSendPaymentScreenshot;
+
+  /// No description provided for @eventsSendMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Send message'**
+  String get eventsSendMessage;
+
+  /// No description provided for @marketBuyerReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Buyer {reference}'**
+  String marketBuyerReference(String reference);
+
+  /// No description provided for @marketSellerReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Seller {reference}'**
+  String marketSellerReference(String reference);
+
+  /// No description provided for @marketListingMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing conversations'**
+  String get marketListingMessages;
 }
 
 class _AppLocalizationsDelegate

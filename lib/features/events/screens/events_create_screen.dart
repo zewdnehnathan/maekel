@@ -11,6 +11,7 @@ import '../../../app/theme.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../l10n/app_localizations.dart';
+import '../components/event_dialogs.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
@@ -33,11 +34,14 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
   final _price = TextEditingController(text: '0');
   final _picker = ImagePicker();
   final List<_LocalPhoto> _photos = [];
+  final List<String> _licenceIds = [];
+  final List<XFile> _licenceFiles = [];
 
   String? _categoryId;
   String? _subcity;
   DateTime _startsAt = DateTime.now().add(const Duration(days: 2));
   EventPaymentMode _payment = EventPaymentMode.free;
+  bool _editLoaded = false;
   bool _saving = false;
   bool _uploading = false;
   String? _error;
@@ -47,27 +51,40 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(ref.read(eventsRepositoryProvider).refreshCatalog());
-      final id = widget.editEventId;
-      if (id == null) return;
-      final e = ref.read(eventsRepositoryProvider).getEvent(id);
-      if (e == null) return;
-      _title.text = e.title;
-      _description.text = e.description;
-      _venue.text = e.venueName;
-      _address.text = e.venueAddress;
-      _capacity.text = '${e.capacity}';
-      _price.text = '${e.priceEtb}';
-      setState(() {
-        _categoryId = e.categoryId;
-        _subcity = e.subcity;
-        _startsAt = e.startsAt;
-        _payment = e.paymentMode;
-        _photos
-          ..clear()
-          ..addAll(e.displayImageUrls.map(_LocalPhoto.remote));
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadForm());
+  }
+
+  Future<void> _loadForm() async {
+    if (!mounted) return;
+    final repo = ref.read(eventsRepositoryProvider);
+    unawaited(repo.refreshCatalog());
+    final id = widget.editEventId;
+    if (id == null) return;
+    var e = repo.getMyEvents().where((event) => event.id == id).firstOrNull;
+    if (e == null) {
+      await repo.refreshAuthed();
+      if (!mounted) return;
+      e = repo.getMyEvents().where((event) => event.id == id).firstOrNull;
+    }
+    if (e == null) {
+      setState(() => _error = AppLocalizations.of(context)!.notFound);
+      return;
+    }
+    final event = e;
+    _title.text = event.title;
+    _description.text = event.description;
+    _venue.text = event.venueName;
+    _address.text = event.venueAddress;
+    _capacity.text = '${event.capacity}';
+    _price.text = '${event.priceEtb}';
+    setState(() {
+      _categoryId = event.categoryId;
+      _subcity = event.subcity;
+      _startsAt = event.startsAt;
+      _payment = event.paymentMode;
+      _licenceIds.addAll(event.licenceIds);
+      _photos.addAll(event.displayImageUrls.map(_LocalPhoto.remote));
+      _editLoaded = true;
     });
   }
 
@@ -83,11 +100,15 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
   }
 
   Future<void> _pickDateTime() async {
+    final now = DateTime.now();
+    final lastDate = now.add(const Duration(days: 365 * 2));
     final date = await showDatePicker(
       context: context,
-      initialDate: _startsAt,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+      initialDate: _startsAt.isBefore(now)
+          ? now
+          : (_startsAt.isAfter(lastDate) ? lastDate : _startsAt),
+      firstDate: now,
+      lastDate: lastDate,
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(
@@ -109,9 +130,8 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
   Future<void> _pick(ImageSource source) async {
     final l10n = AppLocalizations.of(context)!;
     if (_photos.length >= _maxPhotos) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.eventsMaxPhotos)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.eventsMaxPhotos)));
       return;
     }
     final file = await _picker.pickImage(
@@ -158,11 +178,25 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
     return urls;
   }
 
+  Future<void> _pickLicence() async {
+    try {
+      final file = await _picker.pickImage(source: ImageSource.gallery);
+      if (file != null &&
+          mounted &&
+          _licenceIds.length + _licenceFiles.length < _maxPhotos) {
+        setState(() => _licenceFiles.add(file));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
   Future<void> _save() async {
     final l10n = AppLocalizations.of(context)!;
     final cats = ref.read(eventsCategoriesProvider);
     final categoryId = _categoryId ?? (cats.isNotEmpty ? cats.first.id : null);
-    final subcity = _subcity ??
+    final subcity =
+        _subcity ??
         (ref.read(eventsSubcitiesProvider).isNotEmpty
             ? ref.read(eventsSubcitiesProvider).first
             : null);
@@ -181,16 +215,35 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
       return;
     }
 
+    if (price <= 0 && _payment == EventPaymentMode.prepaid) {
+      setState(() => _error = l10n.eventsPrepaidRequiresPrice);
+      return;
+    }
     setState(() {
       _saving = true;
-      _uploading = _photos.isNotEmpty;
+      _uploading = _photos.isNotEmpty || _licenceFiles.isNotEmpty;
       _error = null;
     });
     try {
-      final imageUrls = await _uploadAll();
-      if (mounted) setState(() => _uploading = false);
       final repo = ref.read(eventsRepositoryProvider);
-      final payment = price > 0 ? EventPaymentMode.payAtDoor : _payment;
+      final imageUrls = await _uploadAll();
+      if (!mounted) return;
+      while (_licenceFiles.isNotEmpty) {
+        final file = _licenceFiles.first;
+        final id = await repo.uploadScreenshot(
+          purpose: EventScreenshotPurpose.licence,
+          bytes: await file.readAsBytes(),
+          filename: file.name,
+          contentType: eventScreenshotContentType(file),
+        );
+        if (!mounted) return;
+        _licenceFiles.removeAt(0);
+        _licenceIds.add(id);
+      }
+      setState(() => _uploading = false);
+      final payment = price > 0 && _payment == EventPaymentMode.free
+          ? EventPaymentMode.payAtDoor
+          : _payment;
       if (widget.editEventId != null) {
         await repo.updateEvent(
           widget.editEventId!,
@@ -205,6 +258,7 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
           priceEtb: price,
           paymentMode: payment,
           imageUrls: imageUrls,
+          licenceIds: _licenceIds,
         );
       } else {
         await repo.createEvent(
@@ -219,16 +273,18 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
           priceEtb: price,
           paymentMode: payment,
           imageUrls: imageUrls,
+          licenceIds: _licenceIds,
         );
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.eventsSubmitted)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.eventsSubmitted)));
       context.go(AppRoutes.eventsMine);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) {
         setState(() {
@@ -245,6 +301,17 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
     final subcities = ref.watch(eventsSubcitiesProvider);
     final l10n = AppLocalizations.of(context)!;
 
+    if (widget.editEventId != null && !_editLoaded) {
+      return EventsShell(
+        title: l10n.eventsEditTitle,
+        showBottomNav: false,
+        child: Center(
+          child: _error == null
+              ? const CircularProgressIndicator()
+              : Text(_error!),
+        ),
+      );
+    }
     return EventsShell(
       title: widget.editEventId == null
           ? l10n.eventsCreate
@@ -277,8 +344,7 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
                                 ? Image.network(
                                     _photos[i].remoteUrl!,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) =>
-                                        const ColoredBox(
+                                    errorBuilder: (_, _, _) => const ColoredBox(
                                       color: MaekelColors.panelLift,
                                       child: Icon(Icons.broken_image_outlined),
                                     ),
@@ -341,7 +407,9 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 ListTile(
-                                  leading: const Icon(Icons.photo_library_outlined),
+                                  leading: const Icon(
+                                    Icons.photo_library_outlined,
+                                  ),
                                   title: Text(l10n.gallery),
                                   onTap: () {
                                     Navigator.pop(context);
@@ -349,7 +417,9 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
                                   },
                                 ),
                                 ListTile(
-                                  leading: const Icon(Icons.photo_camera_outlined),
+                                  leading: const Icon(
+                                    Icons.photo_camera_outlined,
+                                  ),
                                   title: Text(l10n.camera),
                                   onTap: () {
                                     Navigator.pop(context);
@@ -397,7 +467,8 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             // ignore: deprecated_member_use
-            value: _categoryId ??
+            value:
+                _categoryId ??
                 (categories.isNotEmpty ? categories.first.id : null),
             dropdownColor: MaekelColors.panel,
             decoration: InputDecoration(labelText: l10n.eventsFieldCategory),
@@ -452,22 +523,79 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
             controller: _price,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: l10n.eventsFieldPrice),
-            onChanged: (v) {
-              final n = int.tryParse(v) ?? 0;
-              setState(() {
-                _payment = n > 0
-                    ? EventPaymentMode.payAtDoor
-                    : EventPaymentMode.free;
-              });
+            onChanged: (value) {
+              final price = int.tryParse(value) ?? 0;
+              if (price > 0 && _payment == EventPaymentMode.free) {
+                setState(() => _payment = EventPaymentMode.payAtDoor);
+              }
             },
           ),
-          const SizedBox(height: 8),
-          Text(
-            _payment == EventPaymentMode.payAtDoor
-                ? l10n.eventsPayAtDoor
-                : l10n.eventsFreeRsvp,
-            style: const TextStyle(color: MaekelColors.muted),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<EventPaymentMode>(
+            key: ValueKey(_payment),
+            initialValue: _payment,
+            decoration: InputDecoration(labelText: l10n.eventsReservationType),
+            items: [
+              DropdownMenuItem(
+                value: EventPaymentMode.free,
+                child: Text(l10n.eventsFreeRsvp),
+              ),
+              DropdownMenuItem(
+                value: EventPaymentMode.payAtDoor,
+                child: Text(l10n.eventsPayAtDoor),
+              ),
+              DropdownMenuItem(
+                value: EventPaymentMode.prepaid,
+                child: Text(l10n.eventsPrepaid),
+              ),
+            ],
+            onChanged: _saving
+                ? null
+                : (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _payment = value;
+                      if (value == EventPaymentMode.free) _price.text = '0';
+                    });
+                  },
           ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.eventsBusinessLicence,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          if (ref.watch(eventProvider(widget.editEventId ?? ''))?.status ==
+              EventStatus.returned)
+            Text(l10n.eventsLicenceResubmitHelp),
+          for (final id in _licenceIds)
+            ListTile(
+              title: Text(l10n.eventsViewLicenceScreenshot),
+              onTap: () => showEventScreenshot(context, ref, id),
+              trailing: IconButton(
+                tooltip: l10n.eventsRemoveScreenshot,
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _licenceIds.remove(id)),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          for (final file in _licenceFiles)
+            ListTile(
+              title: Text(file.name),
+              trailing: IconButton(
+                tooltip: l10n.eventsRemoveScreenshot,
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _licenceFiles.remove(file)),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          if (_licenceIds.length + _licenceFiles.length < _maxPhotos)
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _pickLicence,
+              icon: const Icon(Icons.upload_file),
+              label: Text(l10n.eventsAddLicenceScreenshot),
+            ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: const TextStyle(color: MaekelColors.danger)),

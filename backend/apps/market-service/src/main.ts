@@ -747,7 +747,8 @@ async function boot() {
     }
     const data = (await created.json()) as { id: string };
     await pool.query(
-      `INSERT INTO ad_threads (ad_id, buyer_id, thread_id) VALUES ($1,$2,$3)`,
+      `INSERT INTO ad_threads (ad_id, buyer_id, thread_id) VALUES ($1,$2,$3)
+       ON CONFLICT (ad_id, buyer_id) DO NOTHING`,
       [id, user.sub, data.id],
     );
     return { threadId: data.id };

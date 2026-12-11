@@ -14,6 +14,7 @@ import '../models/events_models.dart';
 import '../providers/events_providers.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
+import 'reservation_chat_screen.dart';
 
 class EventsMyScreen extends ConsumerStatefulWidget {
   const EventsMyScreen({super.key});
@@ -55,7 +56,7 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
   Future<void> _loadDoorId(String eventId) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_doorPrefsKey(eventId)) ?? '';
-    if (!mounted) return;
+    if (!mounted || _expandedId != eventId) return;
     _doorId.text = saved;
   }
 
@@ -72,11 +73,12 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       });
     }
     try {
-      await ref.read(eventsRepositoryProvider).refreshAuthed();
-      if (_expandedId != null) {
-        _attendees = await ref
-            .read(eventsRepositoryProvider)
-            .getAttendees(_expandedId!);
+      final repo = ref.read(eventsRepositoryProvider);
+      await repo.refreshAuthed();
+      final id = _expandedId;
+      if (mounted && id != null) {
+        final attendees = await repo.getAttendees(id);
+        if (mounted && _expandedId == id) _attendees = attendees;
       }
       if (!mounted) return;
       if (!silent) setState(() => _busy = false);
@@ -99,19 +101,22 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
   Future<void> _openAttendees(MaekelEvent event) async {
     setState(() {
       _expandedId = event.id;
+      _attendees = const [];
+      _doorId.clear();
+      _checkIn.clear();
       _busy = true;
     });
     try {
+      final repo = ref.read(eventsRepositoryProvider);
       await _loadDoorId(event.id);
-      _attendees =
-          await ref.read(eventsRepositoryProvider).getAttendees(event.id);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      if (!mounted || _expandedId != event.id) return;
+      final attendees = await repo.getAttendees(event.id);
+      if (mounted && _expandedId == event.id) _attendees = attendees;
+    } catch (e) {
+      if (!mounted || _expandedId != event.id) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _expandedId == event.id) setState(() => _busy = false);
     }
   }
 
@@ -129,15 +134,18 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
     if (ticketId == null && code.isEmpty) return;
     try {
       await _persistDoorId(eventId);
-      await ref.read(eventsRepositoryProvider).checkIn(
+      await ref
+          .read(eventsRepositoryProvider)
+          .checkIn(
             eventId,
             ticketCode: ticketId == null ? code : null,
             ticketId: ticketId,
             doorId: door,
           );
       _checkIn.clear();
-      _attendees =
-          await ref.read(eventsRepositoryProvider).getAttendees(eventId);
+      _attendees = await ref
+          .read(eventsRepositoryProvider)
+          .getAttendees(eventId);
       if (!mounted) return;
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -145,24 +153,21 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
   Future<void> _cancelEvent(MaekelEvent event) async {
     try {
-      await ref.read(eventsRepositoryProvider).updateEventStatus(
-            event.id,
-            status: EventStatus.cancelled,
-          );
+      await ref
+          .read(eventsRepositoryProvider)
+          .updateEventStatus(event.id, status: EventStatus.cancelled);
       await _load(silent: false);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -190,36 +195,55 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
     );
     if (ok != true) return;
     try {
-      await ref.read(eventsRepositoryProvider).updateEventStatus(
-            event.id,
-            status: EventStatus.ended,
-          );
+      await ref
+          .read(eventsRepositoryProvider)
+          .updateEventStatus(event.id, status: EventStatus.ended);
       if (_expandedId == event.id) {
         setState(() => _expandedId = null);
       }
       await _load(silent: false);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.eventsCompleted)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.eventsCompleted)));
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _confirmPayment(String eventId, String ticketId) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(eventsRepositoryProvider)
+          .confirmPayment(eventId, ticketId);
+      if (mounted) await _load(silent: false);
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _error = '$e';
+        });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final mine = ref.watch(myEventsProvider);
+    final repo = ref.watch(eventsRepositoryProvider);
     final l10n = AppLocalizations.of(context)!;
 
     return EventsShell(
       title: l10n.eventsNavHost,
       actions: [
         IconButton(
-          onPressed: () => context.push(AppRoutes.eventsCreate),
+          onPressed: repo.hostSuspended
+              ? null
+              : () => context.push(AppRoutes.eventsCreate),
           icon: const Icon(Icons.add),
         ),
       ],
@@ -228,6 +252,17 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
           children: [
+            if (repo.hostWarning case final warning?)
+              ListTile(
+                leading: const Icon(Icons.warning_amber),
+                title: Text(l10n.eventsHostWarning),
+                subtitle: Text(warning),
+              ),
+            if (repo.hostSuspended)
+              ListTile(
+                leading: const Icon(Icons.block),
+                title: Text(l10n.eventsHostingSuspended),
+              ),
             if (_error != null)
               Text(_error!, style: const TextStyle(color: MaekelColors.danger)),
             if (_busy && mine.isEmpty)
@@ -262,8 +297,7 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                                 child: Image.network(
                                   e.displayImageUrls.first,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) =>
-                                      const ColoredBox(
+                                  errorBuilder: (_, _, _) => const ColoredBox(
                                     color: MaekelColors.panelLift,
                                     child: Center(
                                       child: Icon(Icons.broken_image_outlined),
@@ -287,30 +321,51 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                             const SizedBox(height: 4),
                             Text(
                               e.rejectionReason!,
-                              style: const TextStyle(color: MaekelColors.danger),
+                              style: const TextStyle(
+                                color: MaekelColors.danger,
+                              ),
                             ),
                           ],
                           const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
                             children: [
-                              TextButton(
-                                onPressed: () => context.push(
-                                  '${AppRoutes.eventsCreate}?edit=${e.id}',
+                              if (!repo.hostSuspended &&
+                                  ![
+                                    EventStatus.ended,
+                                    EventStatus.cancelled,
+                                  ].contains(e.status))
+                                TextButton(
+                                  onPressed: () => context.push(
+                                    '${AppRoutes.eventsCreate}?edit=${e.id}',
+                                  ),
+                                  child: Text(
+                                    e.status == EventStatus.returned
+                                        ? l10n.eventsEditResubmit
+                                        : l10n.edit,
+                                  ),
                                 ),
-                                child: Text(l10n.edit),
-                              ),
                               TextButton(
-                                onPressed: () => _openAttendees(e),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _openAttendees(e),
                                 child: Text(l10n.eventsAttendees),
                               ),
-                              if (e.status == EventStatus.approved)
+                              if (e.status == EventStatus.approved &&
+                                  e.paymentMode != EventPaymentMode.prepaid &&
+                                  !(e.endsAt ?? e.startsAt).isAfter(
+                                    DateTime.now(),
+                                  ))
                                 TextButton(
                                   onPressed: () => _completeEvent(e),
                                   child: Text(l10n.eventsComplete),
                                 ),
-                              if (e.status == EventStatus.approved ||
-                                  e.status == EventStatus.pending)
+                              if (e.paymentMode != EventPaymentMode.prepaid &&
+                                  [
+                                    EventStatus.approved,
+                                    EventStatus.pending,
+                                    EventStatus.returned,
+                                  ].contains(e.status))
                                 TextButton(
                                   onPressed: () => _cancelEvent(e),
                                   child: Text(l10n.cancel),
@@ -363,30 +418,75 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                               (a) => ListTile(
                                 dense: true,
                                 contentPadding: EdgeInsets.zero,
-                                title: Text(a.ticketCode),
-                                subtitle: Text(
-                                  [
-                                    l10n.eventsTicketQtyStatus(
-                                      a.qty,
-                                      a.status.localized(l10n),
-                                    ),
-                                    if (a.doorId != null &&
-                                        a.doorId!.trim().isNotEmpty)
-                                      l10n.eventsCheckedInAtDoor(a.doorId!),
-                                  ].join(' · '),
+                                title: Text(
+                                  e.paymentMode == EventPaymentMode.prepaid
+                                      ? l10n.eventsAttendeeReference(
+                                          a.userId
+                                              .split('-')
+                                              .first
+                                              .toUpperCase(),
+                                        )
+                                      : a.ticketCode,
                                 ),
-                                trailing: a.status == TicketStatus.reserved
-                                    ? IconButton(
-                                        icon: const Icon(Icons.done),
-                                        onPressed: () => _doCheckIn(
-                                          e.id,
-                                          ticketId: a.id,
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      [
+                                        if (e.paymentMode ==
+                                                EventPaymentMode.prepaid &&
+                                            a.ticketCode.isNotEmpty)
+                                          a.ticketCode,
+                                        l10n.eventsTicketQtyStatus(
+                                          a.qty,
+                                          a.status.localized(l10n),
                                         ),
-                                      )
-                                    : const Icon(
+                                        if (a.doorId != null &&
+                                            a.doorId!.trim().isNotEmpty)
+                                          l10n.eventsCheckedInAtDoor(a.doorId!),
+                                      ].join(' · '),
+                                    ),
+                                    if (a.status == TicketStatus.pending &&
+                                        [
+                                          EventStatus.approved,
+                                          EventStatus.ended,
+                                        ].contains(e.status))
+                                      TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _confirmPayment(e.id, a.id),
+                                        child: Text(l10n.eventsConfirmPayment),
+                                      ),
+                                  ],
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (e.paymentMode ==
+                                        EventPaymentMode.prepaid)
+                                      IconButton(
+                                        tooltip: l10n.eventsChatAttendee,
+                                        icon: const Icon(Icons.chat_outlined),
+                                        onPressed: () => openReservationChat(
+                                          context,
+                                          a.id,
+                                          isHost: true,
+                                        ),
+                                      ),
+                                    if (a.status == TicketStatus.reserved)
+                                      IconButton(
+                                        tooltip: l10n.eventsCheckIn,
+                                        icon: const Icon(Icons.done),
+                                        onPressed: () =>
+                                            _doCheckIn(e.id, ticketId: a.id),
+                                      ),
+                                    if (a.status == TicketStatus.checkedIn)
+                                      const Icon(
                                         Icons.check_circle,
                                         color: MaekelColors.signal,
                                       ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],

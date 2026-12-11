@@ -26,12 +26,15 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
   final _scroll = ScrollController();
   Timer? _poll;
   int _lastMessageCount = 0;
+  bool _sending = false;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _reloadMessages(scrollToEnd: true);
+      if (!mounted) return;
       _poll = Timer.periodic(const Duration(seconds: 2), (_) {
         unawaited(_reloadMessages());
       });
@@ -49,10 +52,18 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
   Future<void> _reloadMessages({bool scrollToEnd = false}) async {
     final repo = ref.read(marketRepositoryProvider);
     if (repo is! ApiMarketRepository) return;
-    await repo.loadMessages(widget.threadId);
+    try {
+      await repo.loadMessages(widget.threadId);
+      if (mounted && _loadError != null) setState(() => _loadError = null);
+    } catch (e) {
+      if (mounted) setState(() => _loadError = '$e');
+      return;
+    }
     if (!mounted) return;
-    final count =
-        ref.read(marketRepositoryProvider).getMessages(widget.threadId).length;
+    final count = ref
+        .read(marketRepositoryProvider)
+        .getMessages(widget.threadId)
+        .length;
     final shouldScroll = scrollToEnd || count > _lastMessageCount;
     _lastMessageCount = count;
     if (shouldScroll) {
@@ -69,24 +80,22 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
 
   Future<void> _send() async {
     final userId = ref.read(marketUserIdProvider);
-    if (userId == null) return;
-    final text = _controller.text;
-    if (text.trim().isEmpty) return;
-    _controller.clear();
-    await ref.read(marketRepositoryProvider).sendMessage(
-          threadId: widget.threadId,
-          senderId: userId,
-          body: text,
-        );
-    _lastMessageCount =
-        ref.read(marketRepositoryProvider).getMessages(widget.threadId).length;
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-        _scroll.position.maxScrollExtent + 80,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
+    final text = _controller.text.trim();
+    if (userId == null || text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(marketRepositoryProvider)
+          .sendMessage(threadId: widget.threadId, senderId: userId, body: text);
+      if (!mounted) return;
+      if (_controller.text.trim() == text) _controller.clear();
+      await _reloadMessages(scrollToEnd: true);
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -111,13 +120,19 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
     final other = otherId == null ? null : repo.getSeller(otherId);
 
     final l10n = AppLocalizations.of(context)!;
+    final participant = t?.participantLabel(l10n, userId, other?.name);
+    final title =
+        ad?.title ??
+        (t == null
+            ? l10n.marketChatTitle
+            : '${l10n.marketListing} ${t.adId.split('-').first.toUpperCase()}');
 
     return MarketShell(
-      title: ad?.title ?? l10n.marketChatTitle,
+      title: title,
       showBottomNav: false,
       actions: [
         // Call only when seller opted into Show phone — goes through reveal limits.
-        if (other?.showPhone == true && t != null)
+        if (t != null && t.buyerId == userId && other?.showPhone == true)
           IconButton(
             onPressed: () async {
               try {
@@ -127,9 +142,8 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
                 await launchUrl(Uri(scheme: 'tel', path: phone));
               } catch (e) {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('$e')),
-                );
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text('$e')));
               }
             },
             icon: const Icon(Icons.call_rounded),
@@ -138,6 +152,15 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
       ],
       child: Column(
         children: [
+          if (participant != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                participant,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+          if (_loadError != null) Text(_loadError!),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: MarketSafetyBanner(compact: true),
@@ -157,8 +180,8 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
                 final bg = isSystem
                     ? MaekelColors.panelLift
                     : (isMine
-                        ? MaekelColors.signal.withValues(alpha: 0.2)
-                        : MaekelColors.panel);
+                          ? MaekelColors.signal.withValues(alpha: 0.2)
+                          : MaekelColors.panel);
                 return Align(
                   alignment: align,
                   child: Container(
@@ -178,11 +201,9 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
                     child: Text(
                       msg.body,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontSize: 14,
-                            color: isSystem
-                                ? MaekelColors.muted
-                                : MaekelColors.ink,
-                          ),
+                        fontSize: 14,
+                        color: isSystem ? MaekelColors.muted : MaekelColors.ink,
+                      ),
                     ),
                   ),
                 );
@@ -202,12 +223,12 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
                       decoration: InputDecoration(
                         hintText: l10n.marketMessageHint,
                       ),
-                      onSubmitted: (_) => _send(),
+                      onSubmitted: t == null ? null : (_) => _send(),
                     ),
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    onPressed: _send,
+                    onPressed: _sending || t == null ? null : _send,
                     style: IconButton.styleFrom(
                       backgroundColor: MaekelColors.signal,
                       foregroundColor: MaekelColors.voidBlack,
