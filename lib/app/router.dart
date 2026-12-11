@@ -6,6 +6,7 @@ import '../features/admin/screens/admin_staff_screen.dart';
 import '../features/auth/providers/auth_provider.dart';
 import '../features/auth/screens/otp_screen.dart';
 import '../features/auth/screens/phone_screen.dart';
+import '../features/auth/screens/signup_email_screen.dart';
 import '../features/events/screens/event_detail_screen.dart';
 import '../features/events/screens/events_create_screen.dart';
 import '../features/events/screens/events_my_screen.dart';
@@ -47,6 +48,7 @@ import '../features/ride/screens/ride_trip_screen.dart';
 abstract final class AppRoutes {
   static const auth = '/auth';
   static const otp = '/auth/otp';
+  static const signupEmail = '/auth/signup-email';
   static const home = '/home';
 
   static const ride = '/ride';
@@ -105,7 +107,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!isAuthed && !onAuthFlow) {
         return AppRoutes.auth;
       }
-      if (isAuthed && onAuthFlow) {
+      if (auth.signupEmailPending) {
+        return loc == AppRoutes.signupEmail ? null : AppRoutes.signupEmail;
+      }
+      if (isAuthed && (onAuthFlow || loc == AppRoutes.signupEmail)) {
         return AppRoutes.home;
       }
       if (!isAuthed &&
@@ -166,6 +171,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.otp,
         builder: (context, state) => const OtpScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.signupEmail,
+        builder: (context, state) => const SignupEmailScreen(),
       ),
       GoRoute(
         path: AppRoutes.home,

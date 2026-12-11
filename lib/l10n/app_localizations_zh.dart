@@ -34,7 +34,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get otpTitle => '输入代码';
 
   @override
-  String get otpSubtitle => '模拟 OTP — 现在使用 828694。';
+  String get authSignupEmailTitle => '添加电子邮箱';
+
+  @override
+  String get authSignupEmailLabel => '电子邮箱（选填）';
+
+  @override
+  String get authSignupEmailInvalid => '请输入有效的电子邮箱地址。';
+
+  @override
+  String get authSignupEmailFailed => '无法完成注册，请重试。';
 
   @override
   String get otpHint => '6位数字代码';

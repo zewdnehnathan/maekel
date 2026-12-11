@@ -34,7 +34,16 @@ class AppLocalizationsAm extends AppLocalizations {
   String get otpTitle => 'ኮዱን ያስገቡ';
 
   @override
-  String get otpSubtitle => 'ሙከራ ኦቲፒ — ለአሁን 828694 ይጠቀሙ።';
+  String get authSignupEmailTitle => 'የኢሜይል አድራሻ ያክሉ';
+
+  @override
+  String get authSignupEmailLabel => 'የኢሜይል አድራሻ (አማራጭ)';
+
+  @override
+  String get authSignupEmailInvalid => 'ትክክለኛ የኢሜይል አድራሻ ያስገቡ።';
+
+  @override
+  String get authSignupEmailFailed => 'ምዝገባውን ማጠናቀቅ አልተቻለም። እንደገና ይሞክሩ።';
 
   @override
   String get otpHint => '6-አሃዝ ኮድ';

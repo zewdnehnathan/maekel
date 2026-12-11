@@ -160,11 +160,29 @@ abstract class AppLocalizations {
   /// **'Enter the code'**
   String get otpTitle;
 
-  /// No description provided for @otpSubtitle.
+  /// No description provided for @authSignupEmailTitle.
   ///
   /// In en, this message translates to:
-  /// **'Mock OTP — use 828694 for now.'**
-  String get otpSubtitle;
+  /// **'Add an email address'**
+  String get authSignupEmailTitle;
+
+  /// No description provided for @authSignupEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address (optional)'**
+  String get authSignupEmailLabel;
+
+  /// No description provided for @authSignupEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get authSignupEmailInvalid;
+
+  /// No description provided for @authSignupEmailFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not finish signup. Try again.'**
+  String get authSignupEmailFailed;
 
   /// No description provided for @otpHint.
   ///

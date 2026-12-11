@@ -34,7 +34,16 @@ class AppLocalizationsTi extends AppLocalizations {
   String get otpTitle => 'ኮድ ኣእትው';
 
   @override
-  String get otpSubtitle => 'ሙከራ ኦቲፒ — ለአሁን 828694 ይጠቀሙ።';
+  String get authSignupEmailTitle => 'ኣድራሻ ኢመይል ወስኽ';
+
+  @override
+  String get authSignupEmailLabel => 'ኣድራሻ ኢመይል (ኣማራጺ)';
+
+  @override
+  String get authSignupEmailInvalid => 'ቅኑዕ ኣድራሻ ኢመይል ኣእቱ።';
+
+  @override
+  String get authSignupEmailFailed => 'ምዝገባ ክውዳእ ኣይከኣለን። ደጊምካ ፈትን።';
 
   @override
   String get otpHint => '6-አሃዝ ኮድ';

@@ -35,7 +35,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get otpTitle => 'Enter the code';
 
   @override
-  String get otpSubtitle => 'Mock OTP — use 828694 for now.';
+  String get authSignupEmailTitle => 'Add an email address';
+
+  @override
+  String get authSignupEmailLabel => 'Email address (optional)';
+
+  @override
+  String get authSignupEmailInvalid => 'Enter a valid email address.';
+
+  @override
+  String get authSignupEmailFailed => 'Could not finish signup. Try again.';
 
   @override
   String get otpHint => '6-digit code';

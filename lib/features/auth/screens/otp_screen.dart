@@ -31,11 +31,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
   Future<void> _verify() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final ok =
-        await ref.read(authProvider.notifier).verifyOtp(_controller.text);
-    if (ok && mounted) {
-      context.go(AppRoutes.home);
-    }
+    await ref.read(authProvider.notifier).verifyOtp(_controller.text);
   }
 
   @override
@@ -77,8 +73,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     AppLocalizations.of(context)!.otpTitle,
                     style: Theme.of(context).textTheme.displayMedium,
                   ),
-                  const SizedBox(height: 8),
-                  Text(AppLocalizations.of(context)!.otpSubtitle),
                   if (phone.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Text(

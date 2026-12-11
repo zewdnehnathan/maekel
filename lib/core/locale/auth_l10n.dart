@@ -5,6 +5,8 @@ const authErrorPhoneDigits = 'phone_digits';
 const authErrorStartAgain = 'start_again';
 const authErrorApiUnreachable = 'api_unreachable';
 const authErrorOtpGateway = 'otp_gateway';
+const authErrorEmailInvalid = 'signup_email_invalid';
+const authErrorSignupEmail = 'signup_email_failed';
 
 String resolveAuthErrorMessage(AppLocalizations l10n, String? message) {
   if (message == null) return '';
@@ -14,6 +16,8 @@ String resolveAuthErrorMessage(AppLocalizations l10n, String? message) {
     authErrorStartAgain => l10n.authStartAgain,
     authErrorApiUnreachable => l10n.authApiUnreachable(AppConstants.apiBaseUrl),
     authErrorOtpGateway => l10n.authOtpGateway,
+    authErrorEmailInvalid => l10n.authSignupEmailInvalid,
+    authErrorSignupEmail => l10n.authSignupEmailFailed,
     _ => message,
   };
 }

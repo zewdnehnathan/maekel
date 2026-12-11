@@ -35,7 +35,17 @@ class AppLocalizationsSo extends AppLocalizations {
   String get otpTitle => 'Geli koodhka';
 
   @override
-  String get otpSubtitle => 'OTP tijaabo — hadda isticmaal 828694.';
+  String get authSignupEmailTitle => 'Ku dar ciwaan iimayl';
+
+  @override
+  String get authSignupEmailLabel => 'Ciwaanka iimaylka (ikhtiyaari)';
+
+  @override
+  String get authSignupEmailInvalid => 'Geli ciwaan iimayl sax ah.';
+
+  @override
+  String get authSignupEmailFailed =>
+      'Isdiiwaangelinta lama dhammaystiri karin. Isku day mar kale.';
 
   @override
   String get otpHint => 'Koodh 6-god ah';

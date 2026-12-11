@@ -58,12 +58,14 @@ class AuthState {
   const AuthState({
     this.session,
     this.pendingPhoneE164,
+    this.signupEmailPending = false,
     this.isSubmitting = false,
     this.errorMessage,
   });
 
   final AuthSession? session;
   final String? pendingPhoneE164;
+  final bool signupEmailPending;
   final bool isSubmitting;
   final String? errorMessage;
 
@@ -72,6 +74,7 @@ class AuthState {
   AuthState copyWith({
     AuthSession? session,
     String? pendingPhoneE164,
+    bool? signupEmailPending,
     bool? isSubmitting,
     String? errorMessage,
     bool clearSession = false,
@@ -83,6 +86,7 @@ class AuthState {
       pendingPhoneE164: clearPendingPhone
           ? null
           : (pendingPhoneE164 ?? this.pendingPhoneE164),
+      signupEmailPending: signupEmailPending ?? this.signupEmailPending,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -155,6 +159,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
       _tokens.setAccessToken(accessToken);
       state = AuthState(
+        signupEmailPending: raw['signupEmailPending'] == true,
         session: AuthSession(
           userId: userId,
           phoneE164: phone,
@@ -176,6 +181,36 @@ class AuthNotifier extends Notifier<AuthState> {
         errorMessage: authErrorOtpGateway,
       );
       return false;
+    }
+  }
+
+  Future<void> completeSignupEmail({String? email}) async {
+    final session = state.session;
+    if (session == null || !state.signupEmailPending || state.isSubmitting) {
+      return;
+    }
+
+    state = state.copyWith(isSubmitting: true, clearError: true);
+    final address = email?.trim();
+    try {
+      await _api.patch(
+        '/v1/me/signup-email',
+        auth: true,
+        body: {if (address != null && address.isNotEmpty) 'email': address},
+      );
+      if (state.session != session) return;
+      state = state.copyWith(signupEmailPending: false, isSubmitting: false);
+    } on ApiException catch (e) {
+      if (state.session != session) return;
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: e.code == 'validation_error'
+            ? authErrorEmailInvalid
+            : authErrorSignupEmail,
+      );
+    } catch (_) {
+      if (state.session != session) return;
+      state = state.copyWith(isSubmitting: false, errorMessage: authErrorSignupEmail);
     }
   }
 

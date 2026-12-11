@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 
 const port = envInt('IDENTITY_PORT', 3001);
-const mockOtp = env('MOCK_OTP_CODE', '828694');
+const mockOtp = env('MOCK_OTP_CODE', '555555');
 const pool = createPool(databaseUrl('maekel_identity'));
 
 /** Comma-separated E.164 phones that bootstrap as real admins. */
@@ -75,6 +75,8 @@ async function boot() {
       PRIMARY KEY (user_id, role)
     )`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active'`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_email_pending BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS warn_message TEXT`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS moderation_note TEXT`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS moderated_at TIMESTAMPTZ`,
@@ -103,12 +105,7 @@ async function boot() {
        VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')`,
       [id, phone, mockOtp],
     );
-    return {
-      ok: true,
-      phone,
-      // Dev only — remove when real SMS is wired.
-      debugCode: mockOtp,
-    };
+    return { ok: true, phone };
   });
 
   app.post('/v1/auth/otp/verify', async (req) => {
@@ -140,23 +137,27 @@ async function boot() {
     );
 
     let user = await pool.query(
-      `SELECT id, phone_e164, account_status, warn_message
+      `SELECT id, account_status, warn_message, signup_email_pending
        FROM users WHERE phone_e164 = $1`,
       [phone],
     );
     if (user.rowCount === 0) {
       const userId = crypto.randomUUID();
-      await pool.query(
-        `INSERT INTO users (id, phone_e164) VALUES ($1, $2)`,
+      const created = await pool.query(
+        `INSERT INTO users (id, phone_e164, signup_email_pending)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (phone_e164) DO NOTHING`,
         [userId, phone],
       );
-      for (const role of defaultUserRoles) {
-        await grantRole(userId, role);
+      if (created.rowCount) {
+        for (const role of defaultUserRoles) {
+          await grantRole(userId, role);
+        }
       }
       user = await pool.query(
-        `SELECT id, phone_e164, account_status, warn_message
-         FROM users WHERE id = $1`,
-        [userId],
+        `SELECT id, account_status, warn_message, signup_email_pending
+         FROM users WHERE phone_e164 = $1`,
+        [phone],
       );
     }
 
@@ -195,6 +196,7 @@ async function boot() {
       roles,
       accountStatus,
       warnMessage: (user.rows[0].warn_message as string | null) ?? null,
+      signupEmailPending: user.rows[0].signup_email_pending as boolean,
       accessToken,
       refreshToken: refresh,
       tokenType: 'Bearer',
@@ -206,7 +208,7 @@ async function boot() {
     const user = requireAuth(req);
     const roles = await listRoles(user.sub);
     const profile = await pool.query(
-      `SELECT account_status, warn_message FROM users WHERE id = $1`,
+      `SELECT account_status, warn_message, email, signup_email_pending FROM users WHERE id = $1`,
       [user.sub],
     );
     const accountStatus =
@@ -224,9 +226,26 @@ async function boot() {
       roles,
       accountStatus,
       warnMessage: (profile.rows[0]?.warn_message as string | null) ?? null,
+      email: (profile.rows[0]?.email as string | null) ?? null,
+      signupEmailPending: profile.rows[0]?.signup_email_pending === true,
       isPlatformAdmin: roles.includes('platform_admin'),
       isMarketModerator: isMarketModerator(roles),
     };
+  });
+
+  app.patch('/v1/me/signup-email', async (req, reply) => {
+    const { sub } = requireAuth(req);
+    const { email } = z.object({
+      email: z.string().trim().max(254).pipe(z.email()).optional(),
+    }).parse(req.body ?? {});
+
+    await pool.query(
+      `UPDATE users SET email = $2, signup_email_pending = FALSE
+       WHERE id = $1 AND signup_email_pending = TRUE
+         AND account_status <> 'suspended'`,
+      [sub, email ?? null],
+    );
+    return reply.code(204).send();
   });
 
   /** Internal/ops moderation — food_ops or platform_admin. */

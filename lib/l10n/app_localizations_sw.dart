@@ -35,7 +35,16 @@ class AppLocalizationsSw extends AppLocalizations {
   String get otpTitle => 'Ingiza msimbo';
 
   @override
-  String get otpSubtitle => 'Mock OTP - tumia 828694 kwa sasa.';
+  String get authSignupEmailTitle => 'Ongeza anwani ya barua pepe';
+
+  @override
+  String get authSignupEmailLabel => 'Anwani ya barua pepe (si lazima)';
+
+  @override
+  String get authSignupEmailInvalid => 'Weka anwani halali ya barua pepe.';
+
+  @override
+  String get authSignupEmailFailed => 'Usajili haukukamilika. Jaribu tena.';
 
   @override
   String get otpHint => 'Msimbo wa tarakimu 6';

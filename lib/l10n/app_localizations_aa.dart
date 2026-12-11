@@ -35,7 +35,16 @@ class AppLocalizationsAa extends AppLocalizations {
   String get otpTitle => 'Koodih usug';
 
   @override
-  String get otpSubtitle => 'OTP anqasak - away 828694 xoqoysima.';
+  String get authSignupEmailTitle => 'Add an email address';
+
+  @override
+  String get authSignupEmailLabel => 'Email address (optional)';
+
+  @override
+  String get authSignupEmailInvalid => 'Enter a valid email address.';
+
+  @override
+  String get authSignupEmailFailed => 'Could not finish signup. Try again.';
 
   @override
   String get otpHint => '6-ixxima le mudenta';

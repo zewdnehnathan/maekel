@@ -35,7 +35,17 @@ class AppLocalizationsOm extends AppLocalizations {
   String get otpTitle => 'Koodii galchi';
 
   @override
-  String get otpSubtitle => 'OTP yaalii — ammaaf 828694 fayyadami.';
+  String get authSignupEmailTitle => 'Teessoo imeelii dabali';
+
+  @override
+  String get authSignupEmailLabel => 'Teessoo imeelii (dirqama miti)';
+
+  @override
+  String get authSignupEmailInvalid => 'Teessoo imeelii sirrii galchi.';
+
+  @override
+  String get authSignupEmailFailed =>
+      'Galmee xumuruun hin danda’amne. Irra deebi’ii yaali.';
 
   @override
   String get otpHint => 'Koodii dijiitii 6 qabu';
