@@ -475,6 +475,9 @@ class AppLocalizationsSw extends AppLocalizations {
       'Kiwango cha chini hakiwezi kuwa juu zaidi ya kiwango cha juu.';
 
   @override
+  String get marketSortTopRated => 'Wauzaji wenye alama za juu';
+
+  @override
   String get marketSortNewest => 'Mpya zaidi';
 
   @override

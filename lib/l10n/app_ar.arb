@@ -143,6 +143,7 @@
   "marketMinimum": "الحد الأدنى",
   "marketMaximum": "الحد الأقصى",
   "marketMinMaxError": "لا يمكن أن يكون الحد الأدنى أعلى من الحد الأقصى.",
+  "marketSortTopRated": "البائعون الأعلى تقييمًا",
   "marketSortNewest": "الأحدث",
   "marketSortPriceLow": "السعر: من الأقل إلى الأعلى",
   "marketSortPriceHigh": "السعر: من الأعلى إلى الأدنى",

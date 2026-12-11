@@ -473,6 +473,9 @@ class AppLocalizationsOm extends AppLocalizations {
   String get marketMinMaxError => 'Minimum guddaa caalaa ol ta’uu hin danda’u.';
 
   @override
+  String get marketSortTopRated => 'Gurgurtoota sadarkaa ol’aanaa qaban';
+
+  @override
   String get marketSortNewest => 'Haaraa';
 
   @override

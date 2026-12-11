@@ -460,6 +460,9 @@ class AppLocalizationsAm extends AppLocalizations {
   String get marketMinMaxError => 'ዝቅተኛ ከከፍተኛ መብለጥ አይችልም።';
 
   @override
+  String get marketSortTopRated => 'ከፍተኛ ደረጃ ያገኙ ሻጮች';
+
+  @override
   String get marketSortNewest => 'አዲስ';
 
   @override

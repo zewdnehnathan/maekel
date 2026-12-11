@@ -300,7 +300,7 @@ async function boot() {
         categoryId: z.string().optional(),
         subcity: z.string().optional(),
         condition: z.string().optional(),
-        sort: z.enum(['newest', 'priceLow', 'priceHigh']).optional(),
+        sort: z.enum(['topRated', 'newest', 'priceLow', 'priceHigh']).optional(),
       })
       .parse(req.query ?? {});
 
@@ -322,19 +322,29 @@ async function boot() {
         `(LOWER(a.title) LIKE $${params.length} OR LOWER(a.description) LIKE $${params.length})`,
       );
     }
-    const order =
-      q.sort === 'priceLow'
-        ? 'a.price_etb ASC'
-        : q.sort === 'priceHigh'
-          ? 'a.price_etb DESC'
-          : 'a.created_at DESC';
+    const orders = {
+      topRated: 'rating.average DESC NULLS LAST, a.created_at DESC, a.id ASC',
+      newest: 'a.created_at DESC',
+      priceLow: 'a.price_etb ASC',
+      priceHigh: 'a.price_etb DESC',
+    } as const;
+    const topRated = q.sort === 'topRated';
     const res = await pool.query(
-      `SELECT a.* FROM ads a
+      `SELECT a.* ${topRated ? ', rating.average AS seller_rating_average' : ''}
+       FROM ads a
        LEFT JOIN sellers s ON s.id = a.seller_id
-       WHERE ${clauses.join(' AND ')} ORDER BY ${order}`,
+       ${topRated ? `LEFT JOIN (
+         SELECT seller_id, AVG(stars)::float8 AS average
+         FROM seller_ratings GROUP BY seller_id
+       ) rating ON rating.seller_id = a.seller_id` : ''}
+       WHERE ${clauses.join(' AND ')} ORDER BY ${orders[q.sort ?? 'newest']}`,
       params,
     );
-    return { items: res.rows.map(mapAd) };
+    return {
+      items: res.rows.map((row) => topRated
+        ? { ...mapAd(row), sellerRatingAverage: row.seller_rating_average }
+        : mapAd(row)),
+    };
   });
 
   app.get('/v1/market/ads/:id', async (req) => {

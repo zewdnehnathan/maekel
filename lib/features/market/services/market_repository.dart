@@ -97,6 +97,18 @@ abstract class MarketRepository {
   Stream<void> get changes;
 }
 
+int compareAdsBySellerRating(
+  MarketAd a,
+  MarketAd b,
+  Map<String, double> averages,
+) {
+  // An unrated seller sorts below even a one-star seller.
+  final byRating = (averages[b.sellerId] ?? 0).compareTo(averages[a.sellerId] ?? 0);
+  if (byRating != 0) return byRating;
+  final byDate = b.createdAt.compareTo(a.createdAt);
+  return byDate == 0 ? a.id.compareTo(b.id) : byDate;
+}
+
 class InMemoryMarketRepository implements MarketRepository {
   InMemoryMarketRepository() {
     _seed();
@@ -183,6 +195,7 @@ class InMemoryMarketRepository implements MarketRepository {
       throw StateError('Seller unavailable for rating');
     }
     (_sellerRatings[sellerId] ??= {})[buyerId] = stars;
+    _notify();
   }
 
   @override
@@ -231,6 +244,14 @@ class InMemoryMarketRepository implements MarketRepository {
 
     final list = result.toList();
     switch (filters.sort) {
+      case AdSort.topRated:
+        final averages = _sellerRatings.map(
+          (sellerId, ratings) => MapEntry(
+            sellerId,
+            ratings.values.reduce((a, b) => a + b) / ratings.length,
+          ),
+        );
+        list.sort((a, b) => compareAdsBySellerRating(a, b, averages));
       case AdSort.newest:
         list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case AdSort.priceLow:

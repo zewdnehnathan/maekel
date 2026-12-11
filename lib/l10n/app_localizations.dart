@@ -970,6 +970,12 @@ abstract class AppLocalizations {
   /// **'Minimum cannot be higher than maximum.'**
   String get marketMinMaxError;
 
+  /// No description provided for @marketSortTopRated.
+  ///
+  /// In en, this message translates to:
+  /// **'Top-rated sellers'**
+  String get marketSortTopRated;
+
   /// No description provided for @marketSortNewest.
   ///
   /// In en, this message translates to:

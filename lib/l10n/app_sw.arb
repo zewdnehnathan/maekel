@@ -143,6 +143,7 @@
   "marketMinimum": "Kiwango cha chini",
   "marketMaximum": "Upeo wa juu",
   "marketMinMaxError": "Kiwango cha chini hakiwezi kuwa juu zaidi ya kiwango cha juu.",
+  "marketSortTopRated": "Wauzaji wenye alama za juu",
   "marketSortNewest": "Mpya zaidi",
   "marketSortPriceLow": "Bei: chini hadi juu",
   "marketSortPriceHigh": "Bei: juu hadi chini",

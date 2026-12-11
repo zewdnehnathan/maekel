@@ -22,6 +22,7 @@ class ApiMarketRepository implements MarketRepository {
   final List<MarketCategory> _categories = [];
   final List<MarketSeller> _sellers = [];
   final List<MarketAd> _ads = [];
+  final Map<String, double> _sellerRatingAverages = {};
   final List<String> _subcities = List.of(InMemoryMarketRepository.subcities);
   final Set<String> _favoriteIds = {};
   final List<ChatThread> _threads = [];
@@ -77,8 +78,13 @@ class ApiMarketRepository implements MarketRepository {
     try {
       final catsRaw = await _client.get('/v1/market/categories');
       final sellersRaw = await _client.get('/v1/market/sellers');
-      final adsRaw = await _client.get('/v1/market/ads');
+      final adsRaw = await _client.get(
+        '/v1/market/ads',
+        query: {'sort': AdSort.topRated.name},
+      );
       final subRaw = await _client.get('/v1/market/subcities');
+      final listings = ((adsRaw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>();
 
       _categories
         ..clear()
@@ -96,11 +102,14 @@ class ApiMarketRepository implements MarketRepository {
         );
       _ads
         ..clear()
-        ..addAll(
-          ((adsRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseAd),
-        );
+        ..addAll(listings.map(_parseAd));
+      _sellerRatingAverages
+        ..clear()
+        ..addAll({
+          for (final listing in listings)
+            if (listing['sellerRatingAverage'] case final num average)
+              listing['sellerId'] as String: average.toDouble(),
+        });
       final subs = ((subRaw as Map)['items'] as List).cast<String>();
       if (subs.isNotEmpty) {
         _subcities
@@ -277,6 +286,8 @@ class ApiMarketRepository implements MarketRepository {
     }
     final list = result.toList();
     switch (filters.sort) {
+      case AdSort.topRated:
+        list.sort((a, b) => compareAdsBySellerRating(a, b, _sellerRatingAverages));
       case AdSort.newest:
         list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case AdSort.priceLow:

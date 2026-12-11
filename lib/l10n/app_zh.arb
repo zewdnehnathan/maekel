@@ -143,6 +143,7 @@
   "marketMinimum": "最低限度",
   "marketMaximum": "最大限度",
   "marketMinMaxError": "最小值不能高于最大值。",
+  "marketSortTopRated": "高评分卖家",
   "marketSortNewest": "最新",
   "marketSortPriceLow": "价格：从低到高",
   "marketSortPriceHigh": "价格：从高到低",

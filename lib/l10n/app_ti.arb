@@ -143,6 +143,7 @@
   "marketMinimum": "ዝተሓተ",
   "marketMaximum": "ዝለዓለ",
   "marketMinMaxError": "ዝተሓተ ዋጋ ካብ ዝለዓለ ክዓቢ ኣይክእልን።",
+  "marketSortTopRated": "ልዑል ገምጋም ዘለዎም ሸየጥቲ",
   "marketSortNewest": "ዝሓደሰ",
   "marketSortPriceLow": "ዋጋ፡ ካብ ዝተሓተ ናብ ዝለዓለ",
   "marketSortPriceHigh": "ዋጋ፡ ካብ ዝለዓለ ናብ ዝተሓተ",

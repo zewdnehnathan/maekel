@@ -475,6 +475,9 @@ class AppLocalizationsSo extends AppLocalizations {
   String get marketMinMaxError => 'Ugu yaraan kama badnaan karto ugu badnaan.';
 
   @override
+  String get marketSortTopRated => 'Iibiyeyaasha ugu qiimeynta sarreeya';
+
+  @override
   String get marketSortNewest => 'Ugu cusub';
 
   @override

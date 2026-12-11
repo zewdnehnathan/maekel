@@ -143,6 +143,7 @@
   "marketMinimum": "ዝቅተኛ",
   "marketMaximum": "ከፍተኛ",
   "marketMinMaxError": "ዝቅተኛ ከከፍተኛ መብለጥ አይችልም።",
+  "marketSortTopRated": "ከፍተኛ ደረጃ ያገኙ ሻጮች",
   "marketSortNewest": "አዲስ",
   "marketSortPriceLow": "ዋጋ፡ ዝቅተኛ ወደ ከፍተኛ",
   "marketSortPriceHigh": "ዋጋ፡ ከፍተኛ ወደ ዝቅተኛ",

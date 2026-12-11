@@ -467,6 +467,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن أن يكون الحد الأدنى أعلى من الحد الأقصى.';
 
   @override
+  String get marketSortTopRated => 'البائعون الأعلى تقييمًا';
+
+  @override
   String get marketSortNewest => 'الأحدث';
 
   @override

@@ -105,6 +105,8 @@ class MarketScreen extends ConsumerWidget {
                 const SizedBox(width: 8),
                 _FilterChip(
                   label: switch (filters.sort) {
+                    AdSort.topRated =>
+                      AppLocalizations.of(context)!.marketSortTopRated,
                     AdSort.newest =>
                       AppLocalizations.of(context)!.marketSortNewest,
                     AdSort.priceLow =>
@@ -484,6 +486,8 @@ class MarketScreen extends ConsumerWidget {
               for (final s in AdSort.values)
                 ListTile(
                   title: Text(switch (s) {
+                    AdSort.topRated =>
+                      AppLocalizations.of(context)!.marketSortTopRated,
                     AdSort.newest =>
                       AppLocalizations.of(context)!.marketSortNewest,
                     AdSort.priceLow =>

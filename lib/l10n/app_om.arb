@@ -143,6 +143,7 @@
   "marketMinimum": "Xiqqaa",
   "marketMaximum": "Ol'aanaa",
   "marketMinMaxError": "Minimum guddaa caalaa ol ta’uu hin danda’u.",
+  "marketSortTopRated": "Gurgurtoota sadarkaa ol’aanaa qaban",
   "marketSortNewest": "Haaraa",
   "marketSortPriceLow": "Gatiin: gadi aanaa hanga ol aanaatti",
   "marketSortPriceHigh": "Gatiin: ol’aanaa hanga gadi aanaatti",

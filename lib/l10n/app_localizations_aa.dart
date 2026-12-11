@@ -473,6 +473,9 @@ class AppLocalizationsAa extends AppLocalizations {
   String get marketMinMaxError => 'Rammale fayyak fayyatam madudda.';
 
   @override
+  String get marketSortTopRated => 'Top-rated sellers';
+
+  @override
   String get marketSortNewest => 'Qusba';
 
   @override

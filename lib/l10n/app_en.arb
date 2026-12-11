@@ -213,6 +213,7 @@
   "marketMinimum": "Minimum",
   "marketMaximum": "Maximum",
   "marketMinMaxError": "Minimum cannot be higher than maximum.",
+  "marketSortTopRated": "Top-rated sellers",
   "marketSortNewest": "Newest",
   "marketSortPriceLow": "Price: low to high",
   "marketSortPriceHigh": "Price: high to low",

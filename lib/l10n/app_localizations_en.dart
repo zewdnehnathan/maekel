@@ -468,6 +468,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketMinMaxError => 'Minimum cannot be higher than maximum.';
 
   @override
+  String get marketSortTopRated => 'Top-rated sellers';
+
+  @override
   String get marketSortNewest => 'Newest';
 
   @override

@@ -143,6 +143,7 @@
   "marketMinimum": "Ugu yar",
   "marketMaximum": "Ugu badnaan",
   "marketMinMaxError": "Ugu yaraan kama badnaan karto ugu badnaan.",
+  "marketSortTopRated": "Iibiyeyaasha ugu qiimeynta sarreeya",
   "marketSortNewest": "Ugu cusub",
   "marketSortPriceLow": "Qiimaha: hooseeyo ilaa sare",
   "marketSortPriceHigh": "Qiimaha: sare ilaa hoose",

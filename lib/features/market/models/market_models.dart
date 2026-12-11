@@ -4,7 +4,7 @@ enum AdCondition { brandNew, used, refurbished }
 
 enum AdStatus { pending, approved, rejected, sold }
 
-enum AdSort { newest, priceLow, priceHigh }
+enum AdSort { topRated, newest, priceLow, priceHigh }
 
 class MarketCategory {
   const MarketCategory({
@@ -272,7 +272,7 @@ class MarketFilters {
     this.minPrice,
     this.maxPrice,
     this.condition,
-    this.sort = AdSort.newest,
+    this.sort = AdSort.topRated,
   });
 
   final String query;

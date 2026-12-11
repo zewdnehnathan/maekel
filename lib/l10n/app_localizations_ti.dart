@@ -460,6 +460,9 @@ class AppLocalizationsTi extends AppLocalizations {
   String get marketMinMaxError => 'ዝተሓተ ዋጋ ካብ ዝለዓለ ክዓቢ ኣይክእልን።';
 
   @override
+  String get marketSortTopRated => 'ልዑል ገምጋም ዘለዎም ሸየጥቲ';
+
+  @override
   String get marketSortNewest => 'ዝሓደሰ';
 
   @override

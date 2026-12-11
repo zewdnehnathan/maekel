@@ -459,6 +459,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get marketMinMaxError => '最小值不能高于最大值。';
 
   @override
+  String get marketSortTopRated => '高评分卖家';
+
+  @override
   String get marketSortNewest => '最新';
 
   @override
