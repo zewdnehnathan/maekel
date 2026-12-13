@@ -996,107 +996,145 @@ class AppLocalizationsTi extends AppLocalizations {
   String get gamesRoadSubtitle => 'አምልጥ · ነዳጅ ሙላ · ሩቅ ንዳ';
 
   @override
-  String get checkersTitle => 'Checkers';
+  String get checkersTitle => 'ዳማ';
 
   @override
-  String get checkersSubtitle => 'Play online with a friend by phone number';
+  String get boardGameSubtitle => 'ብቑጽሪ ተሌፎን ዓርክኻ ኣብ ኢንተርነት ተጻወት';
 
   @override
-  String get checkersPhone => 'Opponent’s phone number';
+  String get boardGamePhone => 'ቁጽሪ ተሌፎን መወዳድርትኻ';
 
   @override
-  String get checkersInvite => 'Send invitation';
+  String get boardGameInvite => 'ዕድመ ለኣኽ';
 
   @override
-  String get checkersMatches => 'Your matches';
+  String get boardGameMatches => 'ጸወታታትካ';
 
   @override
-  String get checkersNoMatches =>
-      'Your invitations and matches will appear here.';
+  String get boardGameNoMatches => 'ዕድመታትካን ጸወታታትካን ኣብዚ ክረኣዩ እዮም።';
 
   @override
-  String checkersOpponent(String lastFour) {
-    return 'Player •••• $lastFour';
+  String boardGameOpponent(String lastFour) {
+    return 'ተጻዋታይ •••• $lastFour';
   }
 
   @override
-  String get checkersInvitationReceived => 'Invitation received';
+  String get boardGameInvitationReceived => 'ዕድመ በጺሑካ ኣሎ';
 
   @override
-  String get checkersWaiting => 'Waiting for your opponent to accept';
+  String get boardGameWaiting => 'መወዳድርትኻ ነቲ ዕድመ ክሳዕ ዝቕበል ይጽበ ኣሎ';
 
   @override
-  String get checkersAccept => 'Accept and play';
+  String get boardGameAccept => 'ተቐበል እሞ ተጻወት';
 
   @override
-  String get checkersDecline => 'Decline';
+  String get boardGameDecline => 'ኣይትቀበል';
 
   @override
-  String get checkersDeclined => 'Invitation declined';
+  String get boardGameDeclined => 'ዕድመ ተነጺጉ';
 
   @override
-  String get checkersYourTurn => 'Your turn';
+  String get boardGameYourTurn => 'ተራኻ እዩ';
 
   @override
-  String get checkersOpponentTurn => 'Opponent’s turn';
+  String get boardGameOpponentTurn => 'ተራ መወዳድርትኻ እዩ';
 
   @override
-  String get checkersContinueCapture => 'Continue jumping with the same piece';
+  String get checkersContinueCapture => 'በቲ ተመሳሳሊ ፍረ ምዝላል ቀጽል';
 
   @override
-  String get checkersWin => 'You won';
+  String get boardGameWin => 'ስዒርካ';
 
   @override
-  String get checkersLoss => 'Your opponent won';
+  String get boardGameLoss => 'መወዳድርትኻ ስዒሩ';
 
   @override
-  String get checkersDraw => 'Draw';
+  String get boardGameDraw => 'ማዕረ';
 
   @override
-  String get checkersRed => 'Red';
+  String get checkersRed => 'ቀይሕ';
 
   @override
-  String get checkersIvory => 'Ivory';
+  String get checkersIvory => 'ቀለም ስኒ ሓርማዝ';
 
   @override
-  String checkersYourColor(String color) {
-    return 'You play $color';
+  String boardGameYourColor(String color) {
+    return 'ብቐለም $color ትጻወት';
   }
 
   @override
   String checkersPieceSquare(String square, String color) {
-    return '$square, $color piece';
+    return '$square፣ ፍረ፣ $color';
   }
 
   @override
   String checkersKingSquare(String square, String color) {
-    return '$square, $color king';
+    return '$square፣ ንጉስ፣ $color';
   }
 
   @override
   String get checkersRules =>
-      'Tap a piece, then a highlighted square. You can move normally or jump to capture.';
+      'ፍረ ጠውቕ፣ ድሕሪኡ ነቲ ዝደመቐ ቦታ ጠውቕ። ብመደበኛ ክትንቀሳቐስ ወይ ዘሊልካ ፍረ ክትወስድ ትኽእል።';
 
   @override
-  String get checkersInvalidPhone => 'Enter a valid phone number.';
+  String get boardGameInvalidPhone => 'ቅኑዕ ቁጽሪ ተሌፎን ኣእቱ።';
 
   @override
-  String get checkersSelfInvite => 'Enter another player’s phone number.';
+  String get boardGameSelfInvite => 'ቁጽሪ ተሌፎን ካልእ ተጻዋታይ ኣእቱ።';
 
   @override
-  String get checkersMatchChanged =>
-      'The board changed. Try again after it updates.';
+  String get boardGameMatchChanged => 'ሰሌዳ ጸወታ ተቐይሩ። ምስ ተሓደሰ ደጊምካ ፈትን።';
 
   @override
-  String get checkersUpdateFailed =>
-      'Couldn’t confirm the update. Check the match before trying again.';
+  String get boardGameUpdateFailed =>
+      'እቲ ለውጢ ኣይተረጋገጸን። ቅድሚ ደጊምካ ምፍታንካ ነቲ ጸወታ ርአ።';
 
   @override
-  String get checkersLoadFailed =>
-      'Couldn’t sync checkers. Retrying when connected.';
+  String get boardGameLoadFailed => 'ጸወታ ምሕዳስ ኣይተኻእለን። መራኸቢ ምስ ተመልሰ ዳግማይ ይፍተን።';
 
   @override
-  String get checkersMatchUnavailable => 'This match is unavailable.';
+  String get boardGameMatchUnavailable => 'እዚ ጸወታ ኣይርከብን።';
+
+  @override
+  String get chessTitle => 'ቼዝ';
+
+  @override
+  String get chessWhite => 'ጻዕዳ';
+
+  @override
+  String get chessBlack => 'ጸሊም';
+
+  @override
+  String get chessPawn => 'ወተሃደር';
+
+  @override
+  String get chessKnight => 'ፈረስ';
+
+  @override
+  String get chessBishop => 'ጳጳስ';
+
+  @override
+  String get chessRook => 'ግምቢ';
+
+  @override
+  String get chessQueen => 'ንግስቲ';
+
+  @override
+  String get chessKing => 'ንጉስ';
+
+  @override
+  String get chessCheck => 'ንጉስ ኣብ ሓደጋ ኣሎ';
+
+  @override
+  String get chessPromotion => 'ወተሃደር ዝትካእ ፍረ ምረጽ';
+
+  @override
+  String chessPieceSquare(String square, String color, String piece) {
+    return '$square፣ $piece፣ $color';
+  }
+
+  @override
+  String get chessRules => 'ፍረ ንምንቅስቓስ ነቲ ፍረ ጠውቕ፣ ድሕሪኡ ነቲ ዝደመቐ ቦታ ጠውቕ።';
 
   @override
   String get adminTitle => 'ሰራተኞች እና አስተዳዳሪዎች';

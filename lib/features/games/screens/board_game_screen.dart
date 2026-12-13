@@ -11,25 +11,27 @@ import '../../../core/widgets/futuristic_backdrop.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../../../core/widgets/maekel_app_bar.dart';
 import '../../../l10n/app_localizations.dart';
-import '../components/checkers_board.dart';
-import '../models/checkers_match.dart';
+import '../components/multiplayer_board.dart';
+import '../models/board_game_match.dart';
+import '../models/chess_piece.dart';
 import '../providers/games_providers.dart';
 
-class CheckersScreen extends ConsumerStatefulWidget {
-  const CheckersScreen({super.key, this.matchId});
+class BoardGameScreen extends ConsumerStatefulWidget {
+  const BoardGameScreen({super.key, required this.game, this.matchId});
 
+  final BoardGame game;
   final String? matchId;
 
   @override
-  ConsumerState<CheckersScreen> createState() => _CheckersScreenState();
+  ConsumerState<BoardGameScreen> createState() => _BoardGameScreenState();
 }
 
-class _CheckersScreenState extends ConsumerState<CheckersScreen> {
+class _BoardGameScreenState extends ConsumerState<BoardGameScreen> {
   final _phone = TextEditingController();
   final _form = GlobalKey<FormState>();
   Timer? _poll;
-  List<CheckersMatch>? _matches;
-  CheckersMatch? _match;
+  List<BoardGameMatch>? _matches;
+  BoardGameMatch? _match;
   int? _selected;
   Object? _loadError;
   bool _refreshing = false;
@@ -37,6 +39,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
   int _updateCount = 0;
 
   AppLocalizations get _l10n => AppLocalizations.of(context)!;
+  bool get _isChess => widget.game == BoardGame.chess;
 
   @override
   void initState() {
@@ -48,8 +51,8 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if ((lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
           ModalRoute.of(context)?.isCurrent == true &&
-          _match?.status != CheckersStatus.finished &&
-          _match?.status != CheckersStatus.declined &&
+          _match?.status != BoardGameStatus.finished &&
+          _match?.status != BoardGameStatus.declined &&
           (_loadError is! ApiException ||
               (_loadError as ApiException).statusCode != 404)) {
         unawaited(_refresh());
@@ -64,7 +67,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     super.dispose();
   }
 
-  void _setMatch(CheckersMatch match) {
+  void _setMatch(BoardGameMatch match) {
     if (match.version != _match?.version) {
       _selected = match.isMyTurn ? match.forcedFrom : null;
     }
@@ -79,14 +82,14 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     final id = widget.matchId;
     try {
       if (id == null) {
-        final matches = await api.fetchCheckersMatches();
+        final matches = await api.fetchBoardGameMatches(widget.game);
         if (!mounted || updateCount != _updateCount) return;
         setState(() {
           _matches = matches;
           _loadError = null;
         });
       } else {
-        final match = await api.fetchCheckersMatch(id);
+        final match = await api.fetchBoardGameMatch(widget.game, id);
         if (!mounted || updateCount != _updateCount) return;
         setState(() {
           _setMatch(match);
@@ -102,13 +105,13 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     }
   }
 
-  Future<void> _update(Future<CheckersMatch> Function() action) async {
+  Future<void> _update(Future<BoardGameMatch> Function() action) async {
     if (_updating) return;
     setState(() {
       _updating = true;
       _updateCount++;
     });
-    CheckersMatch? invited;
+    BoardGameMatch? invited;
     try {
       final match = await action();
       if (!mounted) return;
@@ -123,13 +126,16 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     } catch (error) {
       if (!mounted) return;
       final code = error is ApiException ? error.code : null;
+      final prefix = widget.game.name;
       final message = switch (code) {
-        'invalid_phone' => _l10n.checkersInvalidPhone,
-        'checkers_self_invite' => _l10n.checkersSelfInvite,
-        'checkers_match_changed' ||
-        'checkers_wait_turn' ||
-        'checkers_illegal_move' => _l10n.checkersMatchChanged,
-        _ => _l10n.checkersUpdateFailed,
+        'invalid_phone' => _l10n.boardGameInvalidPhone,
+        _ when code == '${prefix}_self_invite' => _l10n.boardGameSelfInvite,
+        _
+            when code == '${prefix}_match_changed' ||
+                code == '${prefix}_wait_turn' ||
+                code == '${prefix}_illegal_move' =>
+          _l10n.boardGameMatchChanged,
+        _ => _l10n.boardGameUpdateFailed,
       };
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
@@ -144,8 +150,8 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     }
   }
 
-  Future<void> _openMatch(CheckersMatch match) async {
-    await context.push('${AppRoutes.checkers}/${match.id}');
+  Future<void> _openMatch(BoardGameMatch match) async {
+    await context.push('${AppRoutes.games}/${widget.game.name}/${match.id}');
     if (mounted) await _refresh();
   }
 
@@ -154,45 +160,76 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     FocusScope.of(context).unfocus();
     final phone = _phone.text.trim();
     unawaited(
-      _update(() => ref.read(gamesApiProvider).inviteCheckersPlayer(phone)),
+      _update(
+        () => ref
+            .read(gamesApiProvider)
+            .inviteBoardGamePlayer(widget.game, phone),
+      ),
     );
   }
 
-  void _onSquare(CheckersMatch match, int square) {
-    final selected = _selected;
-    if (selected != null &&
-        match.legalMoves.contains((from: selected, to: square))) {
-      unawaited(
-        _update(
-          () => ref.read(gamesApiProvider).playCheckersMove(match, (
-            from: selected,
-            to: square,
-          )),
-        ),
-      );
+  Future<void> _onSquare(BoardGameMatch match, int square) async {
+    final moves = match.legalMoves.where(
+      (move) => move.from == _selected && move.to == square,
+    );
+    if (moves.isNotEmpty) {
+      final move = moves.first.promotion == null
+          ? moves.first
+          : await _choosePromotion(moves);
+      if (mounted && move != null && _match?.version == match.version) {
+        await _update(
+          () => ref
+              .read(gamesApiProvider)
+              .playBoardGameMove(widget.game, match, move),
+        );
+      }
     } else if (match.legalMoves.any((move) => move.from == square)) {
       setState(() => _selected = square);
     }
   }
 
-  String _status(CheckersMatch match) => switch (match.status) {
-    CheckersStatus.pending =>
+  Future<BoardGameMove?> _choosePromotion(Iterable<BoardGameMove> moves) {
+    return showDialog<BoardGameMove>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(_l10n.chessPromotion),
+        children: [
+          for (final piece in [
+            ChessPiece.queen,
+            ChessPiece.rook,
+            ChessPiece.bishop,
+            ChessPiece.knight,
+          ])
+            for (final move in moves.where(
+              (move) => move.promotion == piece.code,
+            ))
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(move),
+                child: Text(piece.label(_l10n)),
+              ),
+        ],
+      ),
+    );
+  }
+
+  String _status(BoardGameMatch match) => switch (match.status) {
+    BoardGameStatus.pending =>
       match.isIncoming
-          ? _l10n.checkersInvitationReceived
-          : _l10n.checkersWaiting,
-    CheckersStatus.active =>
+          ? _l10n.boardGameInvitationReceived
+          : _l10n.boardGameWaiting,
+    BoardGameStatus.active =>
       !match.isMyTurn
-          ? _l10n.checkersOpponentTurn
+          ? _l10n.boardGameOpponentTurn
           : match.forcedFrom != null
           ? _l10n.checkersContinueCapture
-          : _l10n.checkersYourTurn,
-    CheckersStatus.declined => _l10n.checkersDeclined,
-    CheckersStatus.finished =>
+          : _l10n.boardGameYourTurn,
+    BoardGameStatus.declined => _l10n.boardGameDeclined,
+    BoardGameStatus.finished =>
       match.result == 'draw'
-          ? _l10n.checkersDraw
+          ? _l10n.boardGameDraw
           : match.result == match.side
-          ? _l10n.checkersWin
-          : _l10n.checkersLoss,
+          ? _l10n.boardGameWin
+          : _l10n.boardGameLoss,
   };
 
   List<Widget> _lobby() {
@@ -208,7 +245,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
               TextFormField(
                 controller: _phone,
                 decoration: InputDecoration(
-                  labelText: _l10n.checkersPhone,
+                  labelText: _l10n.boardGamePhone,
                   hintText: '+251 9XX XXX XXX',
                   prefixIcon: const Icon(Icons.phone_outlined),
                 ),
@@ -222,7 +259,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
                           RegExp(r'^\+?[0-9\s().-]+$').hasMatch(phone) &&
                           phone.replaceAll(RegExp(r'\D'), '').length >= 9
                       ? null
-                      : _l10n.checkersInvalidPhone;
+                      : _l10n.boardGameInvalidPhone;
                 },
                 onFieldSubmitted: (_) => _invite(),
               ),
@@ -230,7 +267,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
               FilledButton.icon(
                 onPressed: _updating ? null : _invite,
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: Text(_l10n.checkersInvite),
+                label: Text(_l10n.boardGameInvite),
               ),
             ],
           ),
@@ -238,7 +275,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
       ),
       const SizedBox(height: 24),
       Text(
-        _l10n.checkersMatches,
+        _l10n.boardGameMatches,
         style: Theme.of(context).textTheme.titleLarge,
       ),
       if (matches == null && _loadError == null)
@@ -249,9 +286,9 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
       if (matches != null && matches.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Text(_l10n.checkersNoMatches),
+          child: Text(_l10n.boardGameNoMatches),
         ),
-      for (final match in matches ?? const <CheckersMatch>[])
+      for (final match in matches ?? const <BoardGameMatch>[])
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(
@@ -260,7 +297,7 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
                 : Icons.grid_on_rounded,
             color: MaekelColors.games,
           ),
-          title: Text(_l10n.checkersOpponent(match.opponentPhoneTail)),
+          title: Text(_l10n.boardGameOpponent(match.opponentPhoneTail)),
           subtitle: Text(_status(match)),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: _updating ? null : () => _openMatch(match),
@@ -268,17 +305,17 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     ];
   }
 
-  List<Widget> _matchContent(CheckersMatch match) {
+  List<Widget> _matchContent(BoardGameMatch match) {
     final playing =
-        match.status == CheckersStatus.active ||
-        match.status == CheckersStatus.finished;
+        match.status == BoardGameStatus.active ||
+        match.status == BoardGameStatus.finished;
     return [
       GlassPanel(
         accent: MaekelColors.games,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_l10n.checkersOpponent(match.opponentPhoneTail)),
+            Text(_l10n.boardGameOpponent(match.opponentPhoneTail)),
             const SizedBox(height: 4),
             Semantics(
               liveRegion: true,
@@ -290,10 +327,16 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
             if (playing) ...[
               const SizedBox(height: 4),
               Text(
-                _l10n.checkersYourColor(
-                  match.side == 1 ? _l10n.checkersRed : _l10n.checkersIvory,
+                _l10n.boardGameYourColor(
+                  _isChess
+                      ? (match.side == 1 ? _l10n.chessWhite : _l10n.chessBlack)
+                      : (match.side == 1
+                            ? _l10n.checkersRed
+                            : _l10n.checkersIvory),
                 ),
               ),
+              if (match.status == BoardGameStatus.active && match.inCheck)
+                Text(_l10n.chessCheck),
             ],
             if (match.isIncoming) ...[
               const SizedBox(height: 12),
@@ -303,11 +346,11 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
                 children: [
                   FilledButton(
                     onPressed: _updating ? null : () => _respond(match, true),
-                    child: Text(_l10n.checkersAccept),
+                    child: Text(_l10n.boardGameAccept),
                   ),
                   OutlinedButton(
                     onPressed: _updating ? null : () => _respond(match, false),
-                    child: Text(_l10n.checkersDecline),
+                    child: Text(_l10n.boardGameDecline),
                   ),
                 ],
               ),
@@ -317,17 +360,18 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
       ),
       if (playing) ...[
         const SizedBox(height: 16),
-        CheckersBoard(
+        MultiplayerBoard(
+          game: widget.game,
           match: match,
           selected: _selected,
           onSquare: match.isMyTurn && !_updating
               ? (square) => _onSquare(match, square)
               : null,
         ),
-        if (match.status == CheckersStatus.active) ...[
+        if (match.status == BoardGameStatus.active) ...[
           const SizedBox(height: 12),
           Text(
-            _l10n.checkersRules,
+            _isChess ? _l10n.chessRules : _l10n.checkersRules,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -335,12 +379,12 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     ];
   }
 
-  void _respond(CheckersMatch match, bool accept) {
+  void _respond(BoardGameMatch match, bool accept) {
     unawaited(
       _update(
         () => ref
             .read(gamesApiProvider)
-            .respondToCheckersInvite(match.id, accept),
+            .respondToBoardGameInvite(widget.game, match.id, accept),
       ),
     );
   }
@@ -350,7 +394,9 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
     final match = _match;
     final error = _loadError;
     return Scaffold(
-      appBar: MaekelAppBar(title: _l10n.checkersTitle),
+      appBar: MaekelAppBar(
+        title: _isChess ? _l10n.chessTitle : _l10n.checkersTitle,
+      ),
       body: FuturisticBackdrop(
         child: SafeArea(
           top: false,
@@ -367,8 +413,8 @@ class _CheckersScreenState extends ConsumerState<CheckersScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(
                         error is ApiException && error.statusCode == 404
-                            ? _l10n.checkersMatchUnavailable
-                            : _l10n.checkersLoadFailed,
+                            ? _l10n.boardGameMatchUnavailable
+                            : _l10n.boardGameLoadFailed,
                       ),
                       trailing: TextButton(
                         onPressed: _refresh,

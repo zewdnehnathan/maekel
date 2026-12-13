@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@maekel/shared": "0.1.0",
+    "chess.js": "1.4.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {

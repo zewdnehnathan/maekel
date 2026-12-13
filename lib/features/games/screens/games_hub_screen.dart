@@ -46,9 +46,16 @@ class GamesHubScreen extends ConsumerWidget {
             children: [
               _GameEntry(
                 title: AppLocalizations.of(context)!.checkersTitle,
-                subtitle: AppLocalizations.of(context)!.checkersSubtitle,
+                subtitle: AppLocalizations.of(context)!.boardGameSubtitle,
                 icon: Icons.grid_on_rounded,
                 onTap: () => context.push(AppRoutes.checkers),
+              ),
+              const SizedBox(height: 12),
+              _GameEntry(
+                title: AppLocalizations.of(context)!.chessTitle,
+                subtitle: AppLocalizations.of(context)!.boardGameSubtitle,
+                icon: Icons.emoji_events_outlined,
+                onTap: () => context.push(AppRoutes.chess),
               ),
               const SizedBox(height: 18),
               const SizedBox(height: 8),

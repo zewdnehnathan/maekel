@@ -1,5 +1,5 @@
 import '../../../core/network/api_client.dart';
-import '../models/checkers_match.dart';
+import '../models/board_game_match.dart';
 import '../models/games_models.dart';
 
 class GamesApi {
@@ -7,53 +7,57 @@ class GamesApi {
 
   final ApiClient _client;
 
-  static const _checkers = '/v1/games/checkers/matches';
-  static const _checkersTimeout = Duration(seconds: 15);
+  static const _matchTimeout = Duration(seconds: 15);
 
-  Future<List<CheckersMatch>> fetchCheckersMatches() async {
+  String _matchPath(BoardGame game) => '/v1/games/${game.name}/matches';
+
+  Future<List<BoardGameMatch>> fetchBoardGameMatches(BoardGame game) async {
     final raw =
-        await _client.get(_checkers, auth: true).timeout(_checkersTimeout)
+        await _client.get(_matchPath(game), auth: true).timeout(_matchTimeout)
             as Map<String, dynamic>;
     return (raw['matches'] as List)
         .cast<Map<String, dynamic>>()
-        .map(CheckersMatch.fromJson)
+        .map(BoardGameMatch.fromJson)
         .toList();
   }
 
-  Future<CheckersMatch> fetchCheckersMatch(String id) async {
+  Future<BoardGameMatch> fetchBoardGameMatch(BoardGame game, String id) async {
     final raw =
         await _client
-                .get('$_checkers/$id', auth: true)
-                .timeout(_checkersTimeout)
+                .get('${_matchPath(game)}/$id', auth: true)
+                .timeout(_matchTimeout)
             as Map<String, dynamic>;
-    return CheckersMatch.fromJson(raw);
+    return BoardGameMatch.fromJson(raw);
   }
 
-  Future<CheckersMatch> inviteCheckersPlayer(String phone) =>
-      _updateCheckers(_checkers, {'phone': phone});
+  Future<BoardGameMatch> inviteBoardGamePlayer(BoardGame game, String phone) =>
+      _updateMatch(_matchPath(game), {'phone': phone});
 
-  Future<CheckersMatch> respondToCheckersInvite(String id, bool accept) =>
-      _updateCheckers('$_checkers/$id/respond', {'accept': accept});
+  Future<BoardGameMatch> respondToBoardGameInvite(
+    BoardGame game,
+    String id,
+    bool accept,
+  ) => _updateMatch('${_matchPath(game)}/$id/respond', {'accept': accept});
 
-  Future<CheckersMatch> playCheckersMove(
-    CheckersMatch match,
-    CheckersMove move,
-  ) => _updateCheckers('$_checkers/${match.id}/moves', {
+  Future<BoardGameMatch> playBoardGameMove(
+    BoardGame game,
+    BoardGameMatch match,
+    BoardGameMove move,
+  ) => _updateMatch('${_matchPath(game)}/${match.id}/moves', {
     'from': move.from,
     'to': move.to,
     'version': match.version,
+    if (move.promotion != null) 'promotion': move.promotion!,
   });
 
-  Future<CheckersMatch> _updateCheckers(
+  Future<BoardGameMatch> _updateMatch(
     String path,
     Map<String, Object> body,
   ) async {
     final raw =
-        await _client
-                .post(path, auth: true, body: body)
-                .timeout(_checkersTimeout)
+        await _client.post(path, auth: true, body: body).timeout(_matchTimeout)
             as Map<String, dynamic>;
-    return CheckersMatch.fromJson(raw);
+    return BoardGameMatch.fromJson(raw);
   }
 
   Future<Map<ArcadeGame, List<LeaderboardEntry>>> fetchAddisTop3() async {
@@ -92,10 +96,7 @@ class GamesApi {
     final raw = await _client.put(
       '/v1/games/me/profile',
       auth: true,
-      body: {
-        'displayName': displayName,
-        'city': 'Addis Ababa',
-      },
+      body: {'displayName': displayName, 'city': 'Addis Ababa'},
     ) as Map<String, dynamic>;
     return GamesProfile.fromJson(raw);
   }

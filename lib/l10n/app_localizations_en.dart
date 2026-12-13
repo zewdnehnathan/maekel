@@ -1018,58 +1018,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get checkersTitle => 'Checkers';
 
   @override
-  String get checkersSubtitle => 'Play online with a friend by phone number';
+  String get boardGameSubtitle => 'Play online with a friend by phone number';
 
   @override
-  String get checkersPhone => 'Opponent’s phone number';
+  String get boardGamePhone => 'Opponent’s phone number';
 
   @override
-  String get checkersInvite => 'Send invitation';
+  String get boardGameInvite => 'Send invitation';
 
   @override
-  String get checkersMatches => 'Your matches';
+  String get boardGameMatches => 'Your matches';
 
   @override
-  String get checkersNoMatches =>
+  String get boardGameNoMatches =>
       'Your invitations and matches will appear here.';
 
   @override
-  String checkersOpponent(String lastFour) {
+  String boardGameOpponent(String lastFour) {
     return 'Player •••• $lastFour';
   }
 
   @override
-  String get checkersInvitationReceived => 'Invitation received';
+  String get boardGameInvitationReceived => 'Invitation received';
 
   @override
-  String get checkersWaiting => 'Waiting for your opponent to accept';
+  String get boardGameWaiting => 'Waiting for your opponent to accept';
 
   @override
-  String get checkersAccept => 'Accept and play';
+  String get boardGameAccept => 'Accept and play';
 
   @override
-  String get checkersDecline => 'Decline';
+  String get boardGameDecline => 'Decline';
 
   @override
-  String get checkersDeclined => 'Invitation declined';
+  String get boardGameDeclined => 'Invitation declined';
 
   @override
-  String get checkersYourTurn => 'Your turn';
+  String get boardGameYourTurn => 'Your turn';
 
   @override
-  String get checkersOpponentTurn => 'Opponent’s turn';
+  String get boardGameOpponentTurn => 'Opponent’s turn';
 
   @override
   String get checkersContinueCapture => 'Continue jumping with the same piece';
 
   @override
-  String get checkersWin => 'You won';
+  String get boardGameWin => 'You won';
 
   @override
-  String get checkersLoss => 'Your opponent won';
+  String get boardGameLoss => 'Your opponent won';
 
   @override
-  String get checkersDraw => 'Draw';
+  String get boardGameDraw => 'Draw';
 
   @override
   String get checkersRed => 'Red';
@@ -1078,7 +1078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get checkersIvory => 'Ivory';
 
   @override
-  String checkersYourColor(String color) {
+  String boardGameYourColor(String color) {
     return 'You play $color';
   }
 
@@ -1097,25 +1097,66 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap a piece, then a highlighted square. You can move normally or jump to capture.';
 
   @override
-  String get checkersInvalidPhone => 'Enter a valid phone number.';
+  String get boardGameInvalidPhone => 'Enter a valid phone number.';
 
   @override
-  String get checkersSelfInvite => 'Enter another player’s phone number.';
+  String get boardGameSelfInvite => 'Enter another player’s phone number.';
 
   @override
-  String get checkersMatchChanged =>
+  String get boardGameMatchChanged =>
       'The board changed. Try again after it updates.';
 
   @override
-  String get checkersUpdateFailed =>
+  String get boardGameUpdateFailed =>
       'Couldn’t confirm the update. Check the match before trying again.';
 
   @override
-  String get checkersLoadFailed =>
-      'Couldn’t sync checkers. Retrying when connected.';
+  String get boardGameLoadFailed =>
+      'Couldn’t sync the match. Retrying when connected.';
 
   @override
-  String get checkersMatchUnavailable => 'This match is unavailable.';
+  String get boardGameMatchUnavailable => 'This match is unavailable.';
+
+  @override
+  String get chessTitle => 'Chess';
+
+  @override
+  String get chessWhite => 'White';
+
+  @override
+  String get chessBlack => 'Black';
+
+  @override
+  String get chessPawn => 'Pawn';
+
+  @override
+  String get chessKnight => 'Knight';
+
+  @override
+  String get chessBishop => 'Bishop';
+
+  @override
+  String get chessRook => 'Rook';
+
+  @override
+  String get chessQueen => 'Queen';
+
+  @override
+  String get chessKing => 'King';
+
+  @override
+  String get chessCheck => 'Check';
+
+  @override
+  String get chessPromotion => 'Promote your pawn';
+
+  @override
+  String chessPieceSquare(String square, String color, String piece) {
+    return '$square, $color $piece';
+  }
+
+  @override
+  String get chessRules => 'Tap a piece, then a highlighted square to move.';
 
   @override
   String get adminTitle => 'Staff & admins';

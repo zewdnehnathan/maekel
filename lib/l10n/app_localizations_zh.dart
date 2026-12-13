@@ -995,107 +995,143 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gamesRoadSubtitle => '道奇·加油·开得更远';
 
   @override
-  String get checkersTitle => 'Checkers';
+  String get checkersTitle => '西洋跳棋';
 
   @override
-  String get checkersSubtitle => 'Play online with a friend by phone number';
+  String get boardGameSubtitle => '用好友的手机号码邀请对方在线对弈';
 
   @override
-  String get checkersPhone => 'Opponent’s phone number';
+  String get boardGamePhone => '对手的手机号码';
 
   @override
-  String get checkersInvite => 'Send invitation';
+  String get boardGameInvite => '发送邀请';
 
   @override
-  String get checkersMatches => 'Your matches';
+  String get boardGameMatches => '我的对局';
 
   @override
-  String get checkersNoMatches =>
-      'Your invitations and matches will appear here.';
+  String get boardGameNoMatches => '邀请和对局会显示在这里。';
 
   @override
-  String checkersOpponent(String lastFour) {
-    return 'Player •••• $lastFour';
+  String boardGameOpponent(String lastFour) {
+    return '玩家 •••• $lastFour';
   }
 
   @override
-  String get checkersInvitationReceived => 'Invitation received';
+  String get boardGameInvitationReceived => '收到邀请';
 
   @override
-  String get checkersWaiting => 'Waiting for your opponent to accept';
+  String get boardGameWaiting => '正在等待对手接受邀请';
 
   @override
-  String get checkersAccept => 'Accept and play';
+  String get boardGameAccept => '接受并开始';
 
   @override
-  String get checkersDecline => 'Decline';
+  String get boardGameDecline => '拒绝';
 
   @override
-  String get checkersDeclined => 'Invitation declined';
+  String get boardGameDeclined => '邀请已被拒绝';
 
   @override
-  String get checkersYourTurn => 'Your turn';
+  String get boardGameYourTurn => '轮到你了';
 
   @override
-  String get checkersOpponentTurn => 'Opponent’s turn';
+  String get boardGameOpponentTurn => '轮到对手了';
 
   @override
-  String get checkersContinueCapture => 'Continue jumping with the same piece';
+  String get checkersContinueCapture => '用同一枚棋子继续跳吃';
 
   @override
-  String get checkersWin => 'You won';
+  String get boardGameWin => '你赢了';
 
   @override
-  String get checkersLoss => 'Your opponent won';
+  String get boardGameLoss => '对手赢了';
 
   @override
-  String get checkersDraw => 'Draw';
+  String get boardGameDraw => '和棋';
 
   @override
-  String get checkersRed => 'Red';
+  String get checkersRed => '红色';
 
   @override
-  String get checkersIvory => 'Ivory';
+  String get checkersIvory => '象牙白';
 
   @override
-  String checkersYourColor(String color) {
-    return 'You play $color';
+  String boardGameYourColor(String color) {
+    return '你执$color';
   }
 
   @override
   String checkersPieceSquare(String square, String color) {
-    return '$square, $color piece';
+    return '$square，$color棋子';
   }
 
   @override
   String checkersKingSquare(String square, String color) {
-    return '$square, $color king';
+    return '$square，$color王棋';
   }
 
   @override
-  String get checkersRules =>
-      'Tap a piece, then a highlighted square. You can move normally or jump to capture.';
+  String get checkersRules => '点选棋子，再点高亮的格子。可以普通走棋，也可以跳吃。';
 
   @override
-  String get checkersInvalidPhone => 'Enter a valid phone number.';
+  String get boardGameInvalidPhone => '请输入有效的手机号码。';
 
   @override
-  String get checkersSelfInvite => 'Enter another player’s phone number.';
+  String get boardGameSelfInvite => '请输入另一位玩家的手机号码。';
 
   @override
-  String get checkersMatchChanged =>
-      'The board changed. Try again after it updates.';
+  String get boardGameMatchChanged => '棋盘已变化，请在更新后重试。';
 
   @override
-  String get checkersUpdateFailed =>
-      'Couldn’t confirm the update. Check the match before trying again.';
+  String get boardGameUpdateFailed => '无法确认更新，请先查看对局再重试。';
 
   @override
-  String get checkersLoadFailed =>
-      'Couldn’t sync checkers. Retrying when connected.';
+  String get boardGameLoadFailed => '无法同步对局，恢复连接后会重试。';
 
   @override
-  String get checkersMatchUnavailable => 'This match is unavailable.';
+  String get boardGameMatchUnavailable => '该对局不可用。';
+
+  @override
+  String get chessTitle => '国际象棋';
+
+  @override
+  String get chessWhite => '白棋';
+
+  @override
+  String get chessBlack => '黑棋';
+
+  @override
+  String get chessPawn => '兵';
+
+  @override
+  String get chessKnight => '马';
+
+  @override
+  String get chessBishop => '象';
+
+  @override
+  String get chessRook => '车';
+
+  @override
+  String get chessQueen => '后';
+
+  @override
+  String get chessKing => '王';
+
+  @override
+  String get chessCheck => '将军';
+
+  @override
+  String get chessPromotion => '为兵选择升变棋子';
+
+  @override
+  String chessPieceSquare(String square, String color, String piece) {
+    return '$square，$color$piece';
+  }
+
+  @override
+  String get chessRules => '点选棋子，再点高亮的格子走棋。';
 
   @override
   String get adminTitle => '员工和管理员';

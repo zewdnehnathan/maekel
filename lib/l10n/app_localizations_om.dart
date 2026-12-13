@@ -1032,107 +1032,152 @@ class AppLocalizationsOm extends AppLocalizations {
   String get gamesRoadSubtitle => 'Dodge · boba\'aa ol · fagoo oofuu';
 
   @override
-  String get checkersTitle => 'Checkers';
+  String get checkersTitle => 'Daamaa';
 
   @override
-  String get checkersSubtitle => 'Play online with a friend by phone number';
+  String get boardGameSubtitle =>
+      'Lakkoofsa bilbilaa hiriyyaa keetiin toora interneetii irratti taphadhu';
 
   @override
-  String get checkersPhone => 'Opponent’s phone number';
+  String get boardGamePhone => 'Lakkoofsa bilbilaa morkataa';
 
   @override
-  String get checkersInvite => 'Send invitation';
+  String get boardGameInvite => 'Affeerraa ergi';
 
   @override
-  String get checkersMatches => 'Your matches';
+  String get boardGameMatches => 'Taphoota kee';
 
   @override
-  String get checkersNoMatches =>
-      'Your invitations and matches will appear here.';
+  String get boardGameNoMatches =>
+      'Affeerraawwan fi taphoonni kee asitti mul’atu.';
 
   @override
-  String checkersOpponent(String lastFour) {
-    return 'Player •••• $lastFour';
+  String boardGameOpponent(String lastFour) {
+    return 'Taphataa •••• $lastFour';
   }
 
   @override
-  String get checkersInvitationReceived => 'Invitation received';
+  String get boardGameInvitationReceived => 'Affeerraan si gaheera';
 
   @override
-  String get checkersWaiting => 'Waiting for your opponent to accept';
+  String get boardGameWaiting =>
+      'Morkataan kee affeerraa akka fudhatu eegaa jira';
 
   @override
-  String get checkersAccept => 'Accept and play';
+  String get boardGameAccept => 'Fudhadhuutii taphadhu';
 
   @override
-  String get checkersDecline => 'Decline';
+  String get boardGameDecline => 'Didi';
 
   @override
-  String get checkersDeclined => 'Invitation declined';
+  String get boardGameDeclined => 'Affeerraan didameera';
 
   @override
-  String get checkersYourTurn => 'Your turn';
+  String get boardGameYourTurn => 'Dabaree kee';
 
   @override
-  String get checkersOpponentTurn => 'Opponent’s turn';
+  String get boardGameOpponentTurn => 'Dabaree morkataa';
 
   @override
-  String get checkersContinueCapture => 'Continue jumping with the same piece';
+  String get checkersContinueCapture =>
+      'Firii sanuma fayyadamuun utaaluu itti fufi';
 
   @override
-  String get checkersWin => 'You won';
+  String get boardGameWin => 'Mo’atteetta';
 
   @override
-  String get checkersLoss => 'Your opponent won';
+  String get boardGameLoss => 'Morkataan kee mo’ateera';
 
   @override
-  String get checkersDraw => 'Draw';
+  String get boardGameDraw => 'Wal qixa';
 
   @override
-  String get checkersRed => 'Red';
+  String get checkersRed => 'diimaa';
 
   @override
-  String get checkersIvory => 'Ivory';
+  String get checkersIvory => 'halluu ilkaan arbaa';
 
   @override
-  String checkersYourColor(String color) {
-    return 'You play $color';
+  String boardGameYourColor(String color) {
+    return 'Halluu $color taphatta';
   }
 
   @override
   String checkersPieceSquare(String square, String color) {
-    return '$square, $color piece';
+    return '$square, firii, $color';
   }
 
   @override
   String checkersKingSquare(String square, String color) {
-    return '$square, $color king';
+    return '$square, mootii, $color';
   }
 
   @override
   String get checkersRules =>
-      'Tap a piece, then a highlighted square. You can move normally or jump to capture.';
+      'Firii tuqi, achiis saanduqa ifa ta’e tuqi. Akka idileetti socho’uu yookaan utaaltee firii fudhachuu dandeessa.';
 
   @override
-  String get checkersInvalidPhone => 'Enter a valid phone number.';
+  String get boardGameInvalidPhone => 'Lakkoofsa bilbilaa sirrii galchi.';
 
   @override
-  String get checkersSelfInvite => 'Enter another player’s phone number.';
+  String get boardGameSelfInvite => 'Lakkoofsa bilbilaa taphataa biraa galchi.';
 
   @override
-  String get checkersMatchChanged =>
-      'The board changed. Try again after it updates.';
+  String get boardGameMatchChanged =>
+      'Gabateen jijjiirameera. Erga haaromfamee booda irra deebi’ii yaali.';
 
   @override
-  String get checkersUpdateFailed =>
-      'Couldn’t confirm the update. Check the match before trying again.';
+  String get boardGameUpdateFailed =>
+      'Haaromsa mirkaneessuun hin danda’amne. Irra deebi’ii yaaluu kee dura tapha ilaali.';
 
   @override
-  String get checkersLoadFailed =>
-      'Couldn’t sync checkers. Retrying when connected.';
+  String get boardGameLoadFailed =>
+      'Tapha walsimsiisuun hin danda’amne. Yeroo walitti hidhamiinsi deebi’u irra deebinaan yaalama.';
 
   @override
-  String get checkersMatchUnavailable => 'This match is unavailable.';
+  String get boardGameMatchUnavailable => 'Taphi kun hin argamu.';
+
+  @override
+  String get chessTitle => 'Cheesii';
+
+  @override
+  String get chessWhite => 'adii';
+
+  @override
+  String get chessBlack => 'gurraacha';
+
+  @override
+  String get chessPawn => 'loltu';
+
+  @override
+  String get chessKnight => 'farda';
+
+  @override
+  String get chessBishop => 'phaaphaasii';
+
+  @override
+  String get chessRook => 'masaraa';
+
+  @override
+  String get chessQueen => 'mootittii';
+
+  @override
+  String get chessKing => 'mootii';
+
+  @override
+  String get chessCheck => 'Mootiin balaadha keessa jira';
+
+  @override
+  String get chessPromotion => 'Firii loltuu bakka buusu filadhu';
+
+  @override
+  String chessPieceSquare(String square, String color, String piece) {
+    return '$square, $piece, $color';
+  }
+
+  @override
+  String get chessRules =>
+      'Firii tokko sochoosuuf firicha tuqi, achiis saanduqa ifa ta’e tuqi.';
 
   @override
   String get adminTitle => 'Hojjettootaa fi bulchitoota';
