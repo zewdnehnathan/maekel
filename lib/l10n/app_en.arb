@@ -551,7 +551,7 @@
   "@checkersPieceSquare": {"placeholders": {"square": {"type": "String"}, "color": {"type": "String"}}},
   "checkersKingSquare": "{square}, {color} king",
   "@checkersKingSquare": {"placeholders": {"square": {"type": "String"}, "color": {"type": "String"}}},
-  "checkersRules": "Tap a piece, then a highlighted square. If you can jump, you must capture.",
+  "checkersRules": "Tap a piece, then a highlighted square. You can move normally or jump to capture.",
   "checkersInvalidPhone": "Enter a valid phone number.",
   "checkersSelfInvite": "Enter another player’s phone number.",
   "checkersMatchChanged": "The board changed. Try again after it updates.",

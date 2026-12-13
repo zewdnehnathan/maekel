@@ -2095,7 +2095,7 @@ abstract class AppLocalizations {
   /// No description provided for @checkersRules.
   ///
   /// In en, this message translates to:
-  /// **'Tap a piece, then a highlighted square. If you can jump, you must capture.'**
+  /// **'Tap a piece, then a highlighted square. You can move normally or jump to capture.'**
   String get checkersRules;
 
   /// No description provided for @checkersInvalidPhone.

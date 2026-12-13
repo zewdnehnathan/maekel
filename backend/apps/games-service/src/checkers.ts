@@ -54,8 +54,10 @@ export function legalMoves(position: Position): Jump[] {
   const { board, turn, forcedFrom } = position;
   if (forcedFrom !== null) return diagonals(board, forcedFrom, true);
   const pieces = board.flatMap((piece, index) => piece * turn > 0 ? [index] : []);
-  const captures = pieces.flatMap((from) => diagonals(board, from, true));
-  return captures.length > 0 ? captures : pieces.flatMap((from) => diagonals(board, from, false));
+  return pieces.flatMap((from) => [
+    ...diagonals(board, from, false),
+    ...diagonals(board, from, true),
+  ]);
 }
 
 export function playMove(position: Position, move: Move): Position | null {

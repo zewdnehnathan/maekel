@@ -7,14 +7,29 @@ function position(pieces: Record<number, Position['board'][number]>): Position {
   return { board, turn: 1, forcedFrom: null, result: null, positions: [] };
 }
 
-test('a mandatory capture locks the jumping piece until its sequence ends', () => {
+test('a regular move is legal even when a capture is available', () => {
   const start = position({ 42: 1, 46: 1, 33: -1, 17: -1 });
-  assert.deepEqual(legalMoves(start), [{ from: 42, to: 24, captured: 33 }]);
-  assert.equal(playMove(start, { from: 46, to: 37 }), null);
+  const moves = legalMoves(start);
+  assert.ok(moves.some(({ from, to }) => from === 42 && to === 24));
+  assert.ok(moves.some(({ from, to }) => from === 42 && to === 35));
+  assert.ok(moves.some(({ from, to }) => from === 46 && to === 37));
+
+  const next = playMove(start, { from: 46, to: 37 });
+  assert.ok(next);
+  assert.equal(next.board[37], 1);
+  assert.equal(next.board[33], -1);
+  assert.equal(next.turn, -1);
+  assert.equal(next.forcedFrom, null);
+});
+
+test('starting a capture locks the jumping piece until its sequence ends', () => {
+  const start = position({ 42: 1, 46: 1, 33: -1, 17: -1 });
   const first = playMove(start, { from: 42, to: 24 });
   assert.ok(first);
   assert.equal(first.turn, 1);
   assert.equal(first.forcedFrom, 24);
+  assert.deepEqual(legalMoves(first), [{ from: 24, to: 10, captured: 17 }]);
+  assert.equal(playMove(first, { from: 46, to: 37 }), null);
   const last = playMove(first, { from: 24, to: 10 });
   assert.ok(last);
   assert.equal(last.board[33], 0);

@@ -1110,7 +1110,7 @@ class AppLocalizationsSw extends AppLocalizations {
 
   @override
   String get checkersRules =>
-      'Tap a piece, then a highlighted square. If you can jump, you must capture.';
+      'Tap a piece, then a highlighted square. You can move normally or jump to capture.';
 
   @override
   String get checkersInvalidPhone => 'Enter a valid phone number.';
