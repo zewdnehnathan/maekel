@@ -9,6 +9,7 @@ import {
   requireAuth,
 } from '@maekel/shared';
 import { z } from 'zod';
+import { checkersMigrations, registerCheckersRoutes } from './checkers-routes.js';
 
 const port = envInt('GAMES_PORT', 3006);
 const pool = createPool(databaseUrl('maekel_games'));
@@ -39,10 +40,12 @@ async function boot() {
     )`,
     `CREATE INDEX IF NOT EXISTS high_scores_leaderboard_idx
       ON high_scores (game, city, score DESC, updated_at ASC)`,
+    ...checkersMigrations,
   ]);
   await seed();
 
   const app = await createService({ name: 'games-service', port });
+  registerCheckersRoutes(app, pool);
 
   app.get('/v1/games/leaderboard', async (req) => {
     const q = z

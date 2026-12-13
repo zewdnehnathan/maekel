@@ -44,6 +44,13 @@ class GamesHubScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
+              _GameEntry(
+                title: AppLocalizations.of(context)!.checkersTitle,
+                subtitle: AppLocalizations.of(context)!.checkersSubtitle,
+                icon: Icons.grid_on_rounded,
+                onTap: () => context.push(AppRoutes.checkers),
+              ),
+              const SizedBox(height: 18),
               const SizedBox(height: 8),
               Text(
                 AppLocalizations.of(context)!.gamesQuickPlay,

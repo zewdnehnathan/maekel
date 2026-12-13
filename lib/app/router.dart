@@ -27,6 +27,7 @@ import '../features/food/screens/food_rider_screen.dart';
 import '../features/food/screens/food_screen.dart';
 import '../features/games/screens/brick_breaker_screen.dart';
 import '../features/games/screens/candy_crush_screen.dart';
+import '../features/games/screens/checkers_screen.dart';
 import '../features/games/screens/games_hub_screen.dart';
 import '../features/games/screens/road_fighter_screen.dart';
 import '../features/games/screens/tetris_screen.dart';
@@ -82,6 +83,7 @@ abstract final class AppRoutes {
   static const tetris = '/games/tetris';
   static const candyCrush = '/games/candy-crush';
   static const roadFighter = '/games/road-fighter';
+  static const checkers = '/games/checkers';
 
   static const events = '/events';
   static const eventsMine = '/events/mine';
@@ -333,6 +335,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'road-fighter',
             builder: (context, state) => const RoadFighterScreen(),
+          ),
+          GoRoute(
+            path: 'checkers',
+            builder: (context, state) => const CheckersScreen(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (context, state) {
+                  final id = state.pathParameters['id']!;
+                  return CheckersScreen(key: ValueKey(id), matchId: id);
+                },
+              ),
+            ],
           ),
         ],
       ),

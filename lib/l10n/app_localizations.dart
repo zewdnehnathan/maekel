@@ -1954,6 +1954,186 @@ abstract class AppLocalizations {
   /// **'Dodge · fuel up · drive farther'**
   String get gamesRoadSubtitle;
 
+  /// No description provided for @checkersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checkers'**
+  String get checkersTitle;
+
+  /// No description provided for @checkersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Play online with a friend by phone number'**
+  String get checkersSubtitle;
+
+  /// No description provided for @checkersPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Opponent’s phone number'**
+  String get checkersPhone;
+
+  /// No description provided for @checkersInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Send invitation'**
+  String get checkersInvite;
+
+  /// No description provided for @checkersMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Your matches'**
+  String get checkersMatches;
+
+  /// No description provided for @checkersNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Your invitations and matches will appear here.'**
+  String get checkersNoMatches;
+
+  /// No description provided for @checkersOpponent.
+  ///
+  /// In en, this message translates to:
+  /// **'Player •••• {lastFour}'**
+  String checkersOpponent(String lastFour);
+
+  /// No description provided for @checkersInvitationReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation received'**
+  String get checkersInvitationReceived;
+
+  /// No description provided for @checkersWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your opponent to accept'**
+  String get checkersWaiting;
+
+  /// No description provided for @checkersAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept and play'**
+  String get checkersAccept;
+
+  /// No description provided for @checkersDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get checkersDecline;
+
+  /// No description provided for @checkersDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation declined'**
+  String get checkersDeclined;
+
+  /// No description provided for @checkersYourTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Your turn'**
+  String get checkersYourTurn;
+
+  /// No description provided for @checkersOpponentTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Opponent’s turn'**
+  String get checkersOpponentTurn;
+
+  /// No description provided for @checkersContinueCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue jumping with the same piece'**
+  String get checkersContinueCapture;
+
+  /// No description provided for @checkersWin.
+  ///
+  /// In en, this message translates to:
+  /// **'You won'**
+  String get checkersWin;
+
+  /// No description provided for @checkersLoss.
+  ///
+  /// In en, this message translates to:
+  /// **'Your opponent won'**
+  String get checkersLoss;
+
+  /// No description provided for @checkersDraw.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw'**
+  String get checkersDraw;
+
+  /// No description provided for @checkersRed.
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get checkersRed;
+
+  /// No description provided for @checkersIvory.
+  ///
+  /// In en, this message translates to:
+  /// **'Ivory'**
+  String get checkersIvory;
+
+  /// No description provided for @checkersYourColor.
+  ///
+  /// In en, this message translates to:
+  /// **'You play {color}'**
+  String checkersYourColor(String color);
+
+  /// No description provided for @checkersPieceSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'{square}, {color} piece'**
+  String checkersPieceSquare(String square, String color);
+
+  /// No description provided for @checkersKingSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'{square}, {color} king'**
+  String checkersKingSquare(String square, String color);
+
+  /// No description provided for @checkersRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a piece, then a highlighted square. If you can jump, you must capture.'**
+  String get checkersRules;
+
+  /// No description provided for @checkersInvalidPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number.'**
+  String get checkersInvalidPhone;
+
+  /// No description provided for @checkersSelfInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter another player’s phone number.'**
+  String get checkersSelfInvite;
+
+  /// No description provided for @checkersMatchChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The board changed. Try again after it updates.'**
+  String get checkersMatchChanged;
+
+  /// No description provided for @checkersUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm the update. Check the match before trying again.'**
+  String get checkersUpdateFailed;
+
+  /// No description provided for @checkersLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t sync checkers. Retrying when connected.'**
+  String get checkersLoadFailed;
+
+  /// No description provided for @checkersMatchUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This match is unavailable.'**
+  String get checkersMatchUnavailable;
+
   /// No description provided for @adminTitle.
   ///
   /// In en, this message translates to:

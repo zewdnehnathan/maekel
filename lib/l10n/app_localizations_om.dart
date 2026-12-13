@@ -1032,6 +1032,109 @@ class AppLocalizationsOm extends AppLocalizations {
   String get gamesRoadSubtitle => 'Dodge · boba\'aa ol · fagoo oofuu';
 
   @override
+  String get checkersTitle => 'Checkers';
+
+  @override
+  String get checkersSubtitle => 'Play online with a friend by phone number';
+
+  @override
+  String get checkersPhone => 'Opponent’s phone number';
+
+  @override
+  String get checkersInvite => 'Send invitation';
+
+  @override
+  String get checkersMatches => 'Your matches';
+
+  @override
+  String get checkersNoMatches =>
+      'Your invitations and matches will appear here.';
+
+  @override
+  String checkersOpponent(String lastFour) {
+    return 'Player •••• $lastFour';
+  }
+
+  @override
+  String get checkersInvitationReceived => 'Invitation received';
+
+  @override
+  String get checkersWaiting => 'Waiting for your opponent to accept';
+
+  @override
+  String get checkersAccept => 'Accept and play';
+
+  @override
+  String get checkersDecline => 'Decline';
+
+  @override
+  String get checkersDeclined => 'Invitation declined';
+
+  @override
+  String get checkersYourTurn => 'Your turn';
+
+  @override
+  String get checkersOpponentTurn => 'Opponent’s turn';
+
+  @override
+  String get checkersContinueCapture => 'Continue jumping with the same piece';
+
+  @override
+  String get checkersWin => 'You won';
+
+  @override
+  String get checkersLoss => 'Your opponent won';
+
+  @override
+  String get checkersDraw => 'Draw';
+
+  @override
+  String get checkersRed => 'Red';
+
+  @override
+  String get checkersIvory => 'Ivory';
+
+  @override
+  String checkersYourColor(String color) {
+    return 'You play $color';
+  }
+
+  @override
+  String checkersPieceSquare(String square, String color) {
+    return '$square, $color piece';
+  }
+
+  @override
+  String checkersKingSquare(String square, String color) {
+    return '$square, $color king';
+  }
+
+  @override
+  String get checkersRules =>
+      'Tap a piece, then a highlighted square. If you can jump, you must capture.';
+
+  @override
+  String get checkersInvalidPhone => 'Enter a valid phone number.';
+
+  @override
+  String get checkersSelfInvite => 'Enter another player’s phone number.';
+
+  @override
+  String get checkersMatchChanged =>
+      'The board changed. Try again after it updates.';
+
+  @override
+  String get checkersUpdateFailed =>
+      'Couldn’t confirm the update. Check the match before trying again.';
+
+  @override
+  String get checkersLoadFailed =>
+      'Couldn’t sync checkers. Retrying when connected.';
+
+  @override
+  String get checkersMatchUnavailable => 'This match is unavailable.';
+
+  @override
   String get adminTitle => 'Hojjettootaa fi bulchitoota';
 
   @override
