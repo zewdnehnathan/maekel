@@ -30,6 +30,8 @@ class _ModuleCardState extends State<ModuleCard>
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
   bool _pressed = false;
+  bool _hovered = false;
+  bool _focused = false;
 
   @override
   void initState() {
@@ -57,6 +59,12 @@ class _ModuleCardState extends State<ModuleCard>
 
   @override
   Widget build(BuildContext context) {
+    final lit = _pressed || _hovered || _focused;
+    final radius = BorderRadius.circular(22);
+    final glowDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
     return FadeTransition(
       opacity: _fade,
       child: SlideTransition(
@@ -64,19 +72,38 @@ class _ModuleCardState extends State<ModuleCard>
         child: AnimatedScale(
           scale: _pressed ? 0.97 : 1,
           duration: const Duration(milliseconds: 120),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: widget.onTap,
-              onHighlightChanged: (v) => setState(() => _pressed = v),
-              borderRadius: BorderRadius.circular(22),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                // No BackdropFilter on purpose — on Flutter web it often paints
-                // an opaque grey slab after locale changes.
+          child: AnimatedContainer(
+            duration: glowDuration,
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: widget.accent.withValues(alpha: lit ? 0.46 : 0.18),
+                  blurRadius: lit ? 30 : 22,
+                  spreadRadius: lit ? 2 : 0,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: widget.accent.withValues(alpha: lit ? 0.98 : 0.45),
+                width: 1.5,
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: widget.onTap,
+                onHighlightChanged: (v) => setState(() => _pressed = v),
+                onHover: (v) => setState(() => _hovered = v),
+                onFocusChange: (v) => setState(() => _focused = v),
+                borderRadius: radius,
                 child: Ink(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: radius,
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -86,35 +113,33 @@ class _ModuleCardState extends State<ModuleCard>
                         MaekelColors.deep.withValues(alpha: 0.9),
                       ],
                     ),
-                    border: Border.all(
-                      color: widget.accent.withValues(alpha: 0.45),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: widget.accent.withValues(alpha: 0.18),
-                        blurRadius: 22,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
+                        AnimatedContainer(
+                          duration: glowDuration,
+                          curve: Curves.easeOutCubic,
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
-                            color: widget.accent.withValues(alpha: 0.16),
+                            color: widget.accent.withValues(
+                              alpha: lit ? 0.35 : 0.16,
+                            ),
                             border: Border.all(
-                              color: widget.accent.withValues(alpha: 0.35),
+                              color: widget.accent.withValues(
+                                alpha: lit ? 0.85 : 0.35,
+                              ),
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: widget.accent.withValues(alpha: 0.35),
-                                blurRadius: 16,
+                                color: widget.accent.withValues(
+                                  alpha: lit ? 0.68 : 0.35,
+                                ),
+                                blurRadius: lit ? 24 : 16,
                               ),
                             ],
                           ),
@@ -127,12 +152,12 @@ class _ModuleCardState extends State<ModuleCard>
                         const Spacer(),
                         Text(
                           widget.title,
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: MaekelColors.ink,
-                                    letterSpacing: 0.2,
-                                  ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: MaekelColors.ink,
+                                letterSpacing: 0.2,
+                              ),
                         ),
                         const SizedBox(height: 6),
                         Text(

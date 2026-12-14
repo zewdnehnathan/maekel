@@ -11,6 +11,7 @@ import '../../../core/widgets/futuristic_backdrop.dart';
 import '../../../core/widgets/module_card.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../components/home_neon_glow.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -54,7 +55,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final session = ref.watch(authProvider).session;
 
-    return Scaffold(
+    final homepage = Scaffold(
       body: FuturisticBackdrop(
         child: SafeArea(
           child: Padding(
@@ -326,5 +327,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
       ),
     );
+    return HomeNeonGlow(child: homepage);
   }
 }
