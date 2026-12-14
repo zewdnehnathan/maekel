@@ -8,15 +8,18 @@ export type Db = pg.Pool;
 
 export function createPool(connectionString: string): Db {
   // Keep pools small on free-tier hosts (one process × many DBs).
-  const max = Number(process.env.PG_POOL_MAX ?? (postgresSslEnabled() ? 2 : 5));
+  const ssl = postgresSslEnabled();
+  const production = process.env.MAEKEL_ENV === 'production';
+  const max = Number(process.env.PG_POOL_MAX ?? (ssl ? 2 : 5));
   return new Pool({
     connectionString,
     max: Number.isFinite(max) && max > 0 ? max : 2,
-    connectionTimeoutMillis: 5000,
-    ssl: postgresSslEnabled()
+    // Allow the hosted QA database time to wake during a cold start.
+    connectionTimeoutMillis: ssl && !production ? 30_000 : 5_000,
+    ssl: ssl
       ? {
           // Neon / managed Postgres terminate TLS at the proxy.
-          rejectUnauthorized: process.env.MAEKEL_ENV === 'production',
+          rejectUnauthorized: production,
         }
       : undefined,
   });
