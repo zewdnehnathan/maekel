@@ -145,6 +145,9 @@ class AppLocalizationsAa extends AppLocalizations {
   String get otpHint => '6-ixxima le mudenta';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => 'Mirkaneey';
 
   @override
@@ -2398,6 +2401,10 @@ class AppLocalizationsAa extends AppLocalizations {
   @override
   String get locationBlocked =>
       'Arac idni alfimeh. maknay guddaaqah addat xiqsiisa.';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces => 'Ugusiyyi arooca matan.';

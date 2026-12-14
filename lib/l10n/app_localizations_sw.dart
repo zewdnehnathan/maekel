@@ -145,6 +145,9 @@ class AppLocalizationsSw extends AppLocalizations {
   String get otpHint => 'Msimbo wa tarakimu 6';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => 'Thibitisha';
 
   @override
@@ -2401,6 +2404,10 @@ class AppLocalizationsSw extends AppLocalizations {
   @override
   String get locationBlocked =>
       'Ruhusa ya eneo imezuiwa. Iwashe katika mipangilio ya mfumo.';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces =>

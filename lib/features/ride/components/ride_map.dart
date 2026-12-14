@@ -16,6 +16,7 @@ class RideMap extends StatefulWidget {
     this.driverPoint,
     this.routePoints = const [],
     this.myLocation,
+    this.focusRevision = 0,
     this.onMapTap,
     this.height = 260,
     this.interactive = true,
@@ -26,6 +27,7 @@ class RideMap extends StatefulWidget {
   final LatLng? driverPoint;
   final List<LatLng> routePoints;
   final LatLng? myLocation;
+  final int focusRevision;
   final ValueChanged<LatLng>? onMapTap;
   final double height;
   final bool interactive;
@@ -60,7 +62,7 @@ class _RideMapState extends State<RideMap> {
 
   void _recenterOnFocus({bool force = false}) {
     if (!_mapReady) return;
-    final raw = widget.myLocation ?? widget.pickupPoint;
+    final raw = widget.pickupPoint ?? widget.myLocation;
     final focus = raw != null && isInRideServiceArea(raw) ? raw : null;
     if (focus == null) return;
     final camera = _mapController.camera;
@@ -74,10 +76,11 @@ class _RideMapState extends State<RideMap> {
   @override
   void didUpdateWidget(covariant RideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldFocus = oldWidget.myLocation ?? oldWidget.pickupPoint;
-    final newFocus = widget.myLocation ?? widget.pickupPoint;
+    final oldFocus = oldWidget.pickupPoint ?? oldWidget.myLocation;
+    final newFocus = widget.pickupPoint ?? widget.myLocation;
     if (newFocus == null) return;
-    if (oldFocus == null ||
+    if (oldWidget.focusRevision != widget.focusRevision ||
+        oldFocus == null ||
         oldFocus.latitude != newFocus.latitude ||
         oldFocus.longitude != newFocus.longitude) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -105,8 +108,8 @@ class _RideMapState extends State<RideMap> {
     // yank the camera to California (or elsewhere).
     LatLng? inArea(LatLng? p) => p != null && isInRideServiceArea(p) ? p : null;
     final center =
-        inArea(myLocation) ??
         inArea(pickupPoint) ??
+        inArea(myLocation) ??
         inArea(dropoffPoint) ??
         kAddisCenter;
 

@@ -144,6 +144,9 @@ class AppLocalizationsAm extends AppLocalizations {
   String get otpHint => '6-አሃዝ ኮድ';
 
   @override
+  String get qaAccessKey => 'የሙከራ መዳረሻ ቁልፍ';
+
+  @override
   String get verifyLabel => 'አረጋግጥ';
 
   @override
@@ -2347,7 +2350,12 @@ class AppLocalizationsAm extends AppLocalizations {
   String get locationDenied => 'የአካባቢ ፍቃድ ተከልክሏል።';
 
   @override
-  String get locationBlocked => 'የአካባቢ ፍቃድ ታግዷል። ከስርዓት ቅንብሮች ያንቁት።';
+  String get locationBlocked =>
+      'በአሳሽዎ ወይም በመሣሪያዎ ቅንብሮች ውስጥ የአካባቢ ፈቃድ ይስጡ፣ ከዚያ እንደገና ይሞክሩ።';
+
+  @override
+  String get locationUnavailable =>
+      'ያሉበትን አካባቢ ማግኘት አልተቻለም። እንደገና ይሞክሩ ወይም መነሻዎን በካርታው ላይ ይምረጡ።';
 
   @override
   String get locationNoPickupPlaces => 'ምንም የመነሻ ቦታ የለም።';

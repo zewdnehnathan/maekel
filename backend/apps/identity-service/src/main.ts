@@ -13,7 +13,10 @@ import {
 } from '@maekel/shared';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
-import { requestPhoneCode, validateVerificationConfig, verificationMigrations, verifyPhoneCode } from './phone-verification.js';
+import {
+  qaMockEnabled, requestPhoneCode, requiresAfroMessage, requiresQaAccess, validateVerificationConfig,
+  verificationMigrations, verificationProvider, verifyPhoneCode,
+} from './phone-verification.js';
 
 const port = envInt('IDENTITY_PORT', 3001);
 const pool = createPool(databaseUrl('maekel_identity'));
@@ -22,7 +25,8 @@ const tokenHash = (token: string) => createHash('sha256').update(token).digest('
 
 /** Comma-separated E.164 phones that bootstrap as real admins. */
 const adminPhones = parseAdminPhones(
-  (process.env.ADMIN_PHONES ?? '').trim() || (process.env.MAEKEL_ENV === 'production' ? '' : '+251999999999'),
+  (process.env.ADMIN_PHONES ?? '').trim() ||
+    (process.env.MAEKEL_ENV === 'production' || requiresAfroMessage ? '' : '+251999999999'),
 );
 
 const defaultUserRoles = [
@@ -97,6 +101,7 @@ async function boot() {
       id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id),
       expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ
     )`,
+    `ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS verification_provider TEXT`,
     `CREATE INDEX IF NOT EXISTS refresh_session_idx ON refresh_tokens (session_id, user_id)
      WHERE revoked_at IS NULL`,
     ...verificationMigrations,
@@ -112,7 +117,7 @@ async function boot() {
       .parse(req.body ?? {});
     const phone = normalizePhone(body.phone);
     await requestPhoneCode(pool, phone, req.ip);
-    return { ok: true, phone };
+    return { ok: true, phone, qaAccessRequired: requiresQaAccess(phone) };
   });
 
   app.post('/v1/auth/otp/verify', async (req) => {
@@ -120,10 +125,11 @@ async function boot() {
       .object({
         phone: z.string().min(9),
         code: z.string().regex(/^\d{4,10}$/),
+        qaKey: z.string().max(256).optional(),
       })
       .parse(req.body ?? {});
     const phone = normalizePhone(body.phone);
-    if (!await verifyPhoneCode(pool, phone, body.code, req.ip)) {
+    if (!await verifyPhoneCode(pool, phone, body.code, req.ip, body.qaKey)) {
       throw new AppError('Invalid or expired OTP', 401, 'invalid_otp');
     }
 
@@ -173,11 +179,11 @@ async function boot() {
     const accessToken = signAccessToken({ sub: userId, phone, roles, sessionId });
     const refresh = randomBytes(32).toString('base64url');
     await pool.query(
-      `WITH session AS (INSERT INTO auth_sessions (id, user_id, expires_at)
-         VALUES ($4, $2, NOW() + INTERVAL '30 days') RETURNING *)
+      `WITH session AS (INSERT INTO auth_sessions (id, user_id, expires_at, verification_provider)
+         VALUES ($4, $2, NOW() + INTERVAL '30 days', $5) RETURNING *)
        INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_id)
        SELECT $1, user_id, $3, expires_at, id FROM session`,
-      [crypto.randomUUID(), userId, tokenHash(refresh), sessionId],
+      [crypto.randomUUID(), userId, tokenHash(refresh), sessionId, verificationProvider(phone)],
     );
 
     return {
@@ -203,13 +209,15 @@ async function boot() {
          FROM users AS u WHERE t.user_id = u.id AND u.account_status <> 'suspended'
          AND t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > NOW()
          AND EXISTS (SELECT 1 FROM auth_sessions s WHERE s.id = t.session_id AND s.user_id = t.user_id
-           AND s.revoked_at IS NULL AND s.expires_at > NOW())
+           AND s.revoked_at IS NULL AND s.expires_at > NOW()
+           AND (NOT $4::boolean OR s.verification_provider = 'afromessage'
+             OR ($5::boolean AND s.verification_provider = 'qa_mock')))
          RETURNING t.user_id, t.session_id, t.expires_at, u.phone_e164
        ), issued AS (
          INSERT INTO refresh_tokens (id, user_id, session_id, token_hash, expires_at)
          SELECT $2, user_id, session_id, $3, expires_at FROM active RETURNING session_id
        ) SELECT * FROM active JOIN issued USING (session_id)`,
-      [tokenHash(refreshToken), crypto.randomUUID(), tokenHash(replacement)],
+      [tokenHash(refreshToken), crypto.randomUUID(), tokenHash(replacement), requiresAfroMessage, qaMockEnabled],
     );
     const session = result.rows[0];
     if (!session) throw new AppError('Session expired. Sign in again.', 401, 'session_expired');

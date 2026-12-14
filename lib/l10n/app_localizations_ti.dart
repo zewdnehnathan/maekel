@@ -144,6 +144,9 @@ class AppLocalizationsTi extends AppLocalizations {
   String get otpHint => '6-አሃዝ ኮድ';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => 'ኣረጋግጽ';
 
   @override
@@ -2349,6 +2352,10 @@ class AppLocalizationsTi extends AppLocalizations {
 
   @override
   String get locationBlocked => 'ፍቓድ ኣካባቢ ተኣጊዱ። ካብ ስርዓት ቅንብሮች ኣብርህ።';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces => 'ዝኾነ ቦታ መበገሲ የለን።';

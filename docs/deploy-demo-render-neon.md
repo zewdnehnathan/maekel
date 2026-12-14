@@ -139,3 +139,17 @@ In Render's Environment settings, save the following together and redeploy:
 Leave `AFROMESSAGE_SENDER` and `AFROMESSAGE_IDENTIFIER_ID` empty to use the account's default beta sender and identifier. Set them only when the account has an approved sender or a specific identifier for this integration.
 
 Use an incognito tab on the existing site to request a code for a listed number. Wait for the handset to receive it and complete sign-in. The code expires after five minutes. Wait at least 30 seconds before asking for another code. Check both carriers, and record the delivery time and whether sign-in completed. To return to demo OTP for all QA numbers, clear `AFROMESSAGE_TEST_PHONES`, remove the test token from Render and redeploy.
+
+## 7. Use AfroMessage and the private QA roster on the same deployment
+
+Confirm that AfroMessage has enabled delivery to recipients outside your verified test contacts and approved your sender. Use the same Render service and Maekel website. Save these settings together in Render:
+
+- `AUTH_OTP_MODE=afromessage`
+- `AFROMESSAGE_API_TOKEN` set to the active server token for the upgraded account.
+- `AFROMESSAGE_SENDER` set to the approved sender name as shown in AfroMessage.
+- `QA_MOCK_ACCESS_KEY` set to a private random key between 24 and 256 characters. Share it only with the QA team. The [existing QA roster](./mvp-qa-guide.md) uses this key alongside `555555`. Other Ethiopian mobile numbers use real SMS.
+- `AFROMESSAGE_DAILY_SMS_LIMIT` optionally sets the maximum number of provider send attempts per day, measured in Addis Ababa time. The default is 100.
+
+Remove `AFROMESSAGE_TEST_PHONES` and `MOCK_OTP_CODE`. Keep the deployment's `JWT_SECRET` and review `ADMIN_PHONES` before rollout. Use `AFROMESSAGE_IDENTIFIER_ID` when the account needs a specific short-code identifier.
+
+Existing access tokens from QA are rejected after the cutover. Sign in again to establish a new SMS or gated QA session. Verify a number outside the beta contacts on each carrier, confirm both first-time and returning sign-ins work, and check the AfroMessage delivery status and remaining balance. Production mode uses real SMS for all recipients.

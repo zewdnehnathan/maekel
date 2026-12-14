@@ -144,6 +144,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get otpHint => 'رمز مكون من 6 أرقام';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => 'تحقق';
 
   @override
@@ -2379,6 +2382,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get locationBlocked => 'تم حظر إذن الموقع. تمكينه في إعدادات النظام.';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces => 'لا تتوفر أماكن الالتقاط.';

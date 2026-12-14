@@ -144,6 +144,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get otpHint => '6位数字代码';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => '核实';
 
   @override
@@ -2342,6 +2345,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get locationBlocked => '位置权限被阻止。在系统设置中启用它。';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces => '没有可用的接送地点。';

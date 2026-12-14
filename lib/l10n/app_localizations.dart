@@ -376,6 +376,12 @@ abstract class AppLocalizations {
   /// **'6-digit code'**
   String get otpHint;
 
+  /// No description provided for @qaAccessKey.
+  ///
+  /// In en, this message translates to:
+  /// **'QA access key'**
+  String get qaAccessKey;
+
   /// No description provided for @verifyLabel.
   ///
   /// In en, this message translates to:
@@ -4402,8 +4408,14 @@ abstract class AppLocalizations {
   /// No description provided for @locationBlocked.
   ///
   /// In en, this message translates to:
-  /// **'Location permission is blocked. Enable it in system settings.'**
+  /// **'Allow location in your browser or device settings, then try again.'**
   String get locationBlocked;
+
+  /// No description provided for @locationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t find your current location. Try again or set your pickup on the map.'**
+  String get locationUnavailable;
 
   /// No description provided for @locationNoPickupPlaces.
   ///

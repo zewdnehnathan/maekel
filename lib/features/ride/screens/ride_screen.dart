@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -32,12 +33,12 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   FareQuote? _quote;
   bool _quoting = false;
   bool _requesting = false;
-  bool _pickingPickup = false;
+  bool _pickingPickup = true;
   bool _locating = false;
-  bool _usingGpsPickup = true;
+  bool _usingGpsPickup = false;
   LatLng? _myLocation;
   String? _locationNote;
-  bool _didAutoLocate = false;
+  int _pickupRevision = 0;
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -50,24 +51,19 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapLocation());
-  }
-
-  Future<void> _bootstrapLocation() async {
-    final places = ref.read(ridePlacesProvider);
-    if (places.isEmpty) {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (!mounted || _didAutoLocate) return;
-      final again = ref.read(ridePlacesProvider);
-      if (again.isEmpty) return;
-      await _useMyLocation(again);
-      return;
+    // Let the browser request permission from the explicit button press.
+    if (!kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(rideActiveTripProvider) == null) {
+          _useMyLocation();
+        }
+      });
     }
-    await _useMyLocation(places);
   }
 
-  Future<void> _useMyLocation(List<RidePlace> places) async {
+  Future<void> _useMyLocation() async {
     if (_locating) return;
+    final pickupRevision = _pickupRevision;
     setState(() {
       _locating = true;
       _locationNote = null;
@@ -76,47 +72,30 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       final point = await getDeviceLatLng();
       if (!mounted) return;
       if (!isInRideServiceArea(point)) {
-        // Emulator default GPS is Mountain View (37.42, -122.08). Never pin
-        // that as pickup or the map jumps out of Addis.
         setState(() {
           _myLocation = null;
-          _pickupPoint = null;
-          _pickupId = null;
           _usingGpsPickup = false;
-          _pickingPickup = true;
-          _quote = null;
-          _didAutoLocate = true;
           _locationNote = AppLocalizations.of(context)!.rideOutsideServiceArea;
         });
         return;
       }
-      final nearest = nearestPlace(point, places);
+      final places = ref.read(ridePlacesProvider);
       setState(() {
         _myLocation = point;
+        if (pickupRevision != _pickupRevision) return;
         _pickupPoint = point;
-        _pickupId = nearest.id;
+        _pickupId = places.isEmpty ? null : nearestPlace(point, places).id;
         _usingGpsPickup = true;
         _pickingPickup = false;
         _quote = null;
-        _didAutoLocate = true;
-        _locationNote = null;
+        _pickupRevision++;
       });
     } on DeviceLocationException catch (e) {
       if (!mounted) return;
-      final noteL10n = AppLocalizations.of(context)!;
       setState(() {
+        _myLocation = null;
         _usingGpsPickup = false;
-        _pickingPickup = true;
-        _locationNote = deviceLocationMessage(noteL10n, e);
-        _didAutoLocate = true;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _usingGpsPickup = false;
-        _pickingPickup = true;
-        _locationNote = e.toString();
-        _didAutoLocate = true;
+        _locationNote = deviceLocationMessage(AppLocalizations.of(context)!, e);
       });
     } finally {
       if (mounted) setState(() => _locating = false);
@@ -132,13 +111,12 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       }
 
       if (_pickingPickup || _pickupPoint == null) {
+        _pickupRevision++;
         _pickupPoint = point;
         _pickupId = places.isEmpty ? null : nearestPlace(point, places).id;
         _usingGpsPickup = false;
         _pickingPickup = false;
-        _locationNote = places.isEmpty
-            ? AppLocalizations.of(context)!.rideMapPinWaiting
-            : null;
+        _locationNote = null;
         if (_dropoffId != null && _dropoffId == _pickupId) {
           _dropoffPoint = null;
           _dropoffId = null;
@@ -147,7 +125,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         _dropoffPoint = point;
         if (places.isEmpty) {
           _dropoffId = null;
-          _locationNote = AppLocalizations.of(context)!.rideMapPinWaiting;
+          _locationNote = null;
         } else {
           _dropoffId = nearestPlace(point, places).id;
           _locationNote = null;
@@ -175,10 +153,18 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     final places = ref.watch(ridePlacesProvider);
     final active = ref.watch(rideActiveTripProvider);
 
-    ref.listen(ridePlacesProvider, (prev, next) {
-      if (!_didAutoLocate && next.isNotEmpty) {
-        _useMyLocation(next);
+    ref.listen(ridePlacesProvider, (_, next) {
+      final pickup = _pickupPoint;
+      final dropoff = _dropoffPoint;
+      if (next.isEmpty ||
+          ((pickup == null || _pickupId != null) &&
+              (dropoff == null || _dropoffId != null))) {
+        return;
       }
+      setState(() {
+        if (pickup != null) _pickupId ??= nearestPlace(pickup, next).id;
+        if (dropoff != null) _dropoffId ??= nearestPlace(dropoff, next).id;
+      });
     });
 
     final l10n = AppLocalizations.of(context)!;
@@ -241,6 +227,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             pickupPoint: _pickupPoint,
             dropoffPoint: _dropoffPoint,
             myLocation: _myLocation,
+            focusRevision: _pickupRevision,
             onMapTap: active == null ? (p) => _onMapTap(p, places) : null,
             height: 280,
           ),
@@ -250,9 +237,11 @@ class _RideScreenState extends ConsumerState<RideScreen> {
               padding: EdgeInsets.only(bottom: 8),
               child: LinearProgressIndicator(minHeight: 2),
             ),
-          if (_locationNote != null) ...[
+          if (_locationNote != null ||
+              (places.isEmpty &&
+                  (_pickupPoint != null || _dropoffPoint != null))) ...[
             Text(
-              _locationNote!,
+              _locationNote ?? l10n.rideMapPinWaiting,
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: MaekelColors.amber),
             ),
@@ -275,9 +264,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
               ActionChip(
                 avatar: const Icon(Icons.my_location_rounded, size: 16),
                 label: Text(l10n.rideUseMyLocation),
-                onPressed: places.isEmpty || active != null
-                    ? null
-                    : () => _useMyLocation(places),
+                onPressed: _locating || active != null ? null : _useMyLocation,
               ),
             ],
           ),
@@ -331,7 +318,9 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                       ? l10n.ridePickupYou.toUpperCase()
                       : l10n.ridePickup.toUpperCase(),
                   value: _pickupPoint == null
-                      ? l10n.rideWaitingLocation
+                      ? (_locating
+                            ? l10n.rideWaitingLocation
+                            : l10n.rideMapPickPickup)
                       : _fmt(_pickupPoint!),
                   accent: MaekelColors.signal,
                 ),
@@ -451,6 +440,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   void _selectPlace(RidePlace place) {
     setState(() {
       if (_pickingPickup || _pickupPoint == null) {
+        _pickupRevision++;
         _pickupPoint = place.point;
         _pickupId = place.id;
         _usingGpsPickup = false;

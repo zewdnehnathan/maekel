@@ -145,6 +145,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get otpHint => '6-digit code';
 
   @override
+  String get qaAccessKey => 'QA access key';
+
+  @override
   String get verifyLabel => 'Verify';
 
   @override
@@ -2374,7 +2377,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get locationBlocked =>
-      'Location permission is blocked. Enable it in system settings.';
+      'Allow location in your browser or device settings, then try again.';
+
+  @override
+  String get locationUnavailable =>
+      'We couldn’t find your current location. Try again or set your pickup on the map.';
 
   @override
   String get locationNoPickupPlaces => 'No pickup places available.';

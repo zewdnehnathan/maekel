@@ -21,17 +21,21 @@ class OtpScreen extends ConsumerStatefulWidget {
 
 class _OtpScreenState extends ConsumerState<OtpScreen> {
   final _controller = TextEditingController();
+  final _qaKeyController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   @override
   void dispose() {
     _controller.dispose();
+    _qaKeyController.dispose();
     super.dispose();
   }
 
   Future<void> _verify() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    await ref.read(authProvider.notifier).verifyOtp(_controller.text);
+    await ref
+        .read(authProvider.notifier)
+        .verifyOtp(_controller.text, qaKey: _qaKeyController.text);
   }
 
   @override
@@ -49,7 +53,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       ),
       body: FuturisticBackdrop(
         child: SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Form(
               key: _formKey,
@@ -65,7 +69,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    AppLocalizations.of(context)!.authVerifyChannel.toUpperCase(),
+                    AppLocalizations.of(context)!.authVerifyChannel
+                        .toUpperCase(),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 10),
@@ -78,9 +83,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     Text(
                       phone,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: MaekelColors.signal,
-                            letterSpacing: 1.1,
-                          ),
+                        color: MaekelColors.signal,
+                        letterSpacing: 1.1,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 28),
@@ -90,7 +95,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                         TextFormField(
                           controller: _controller,
                           keyboardType: TextInputType.number,
-                          textInputAction: TextInputAction.done,
+                          textInputAction: auth.qaAccessRequired
+                              ? TextInputAction.next
+                              : TextInputAction.done,
                           style: MaekelFonts.latinUi(
                             color: MaekelColors.ink,
                             letterSpacing: 8,
@@ -119,15 +126,35 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                             ),
                           ),
                           validator: (value) {
-                            final digits =
-                                (value ?? '').replaceAll(RegExp(r'\D'), '');
+                            final digits = (value ?? '').replaceAll(
+                              RegExp(r'\D'),
+                              '',
+                            );
                             if (digits.length != AppConstants.otpLength) {
-                              return AppLocalizations.of(context)!.authOtpInvalid;
+                              return AppLocalizations.of(context)!
+                                  .authOtpInvalid;
                             }
                             return null;
                           },
-                          onFieldSubmitted: (_) => _verify(),
+                          onFieldSubmitted: auth.qaAccessRequired
+                              ? null
+                              : (_) => _verify(),
                         ),
+                        if (auth.qaAccessRequired) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _qaKeyController,
+                            obscureText: true,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              labelText: AppLocalizations.of(context)!
+                                  .qaAccessKey,
+                            ),
+                            onFieldSubmitted: (_) => _verify(),
+                          ),
+                        ],
                         if (auth.errorMessage != null) ...[
                           const SizedBox(height: 12),
                           Text(
@@ -135,8 +162,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                               AppLocalizations.of(context)!,
                               auth.errorMessage,
                             ),
-                            style:
-                                const TextStyle(color: MaekelColors.danger),
+                            style: const TextStyle(color: MaekelColors.danger),
                           ),
                         ],
                         const SizedBox(height: 20),
@@ -145,8 +171,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                             borderRadius: BorderRadius.circular(16),
                             boxShadow: [
                               BoxShadow(
-                                color:
-                                    MaekelColors.signal.withValues(alpha: 0.35),
+                                color: MaekelColors.signal.withValues(
+                                  alpha: 0.35,
+                                ),
                                 blurRadius: 22,
                                 offset: const Offset(0, 8),
                               ),

@@ -61,7 +61,7 @@ class _TestAuth extends AuthNotifier {
   AuthState build() => const AuthState(pendingPhoneE164: '+251900000100');
 
   @override
-  Future<bool> verifyOtp(String code) async {
+  Future<bool> verifyOtp(String code, {String? qaKey}) async {
     state = AuthState(
       signupEmailPending: signupEmailPending,
       session: const AuthSession(

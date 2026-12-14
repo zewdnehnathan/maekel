@@ -59,6 +59,7 @@ class AuthState {
   const AuthState({
     this.session,
     this.pendingPhoneE164,
+    this.qaAccessRequired = false,
     this.signupEmailPending = false,
     this.isSubmitting = false,
     this.errorMessage,
@@ -66,6 +67,7 @@ class AuthState {
 
   final AuthSession? session;
   final String? pendingPhoneE164;
+  final bool qaAccessRequired;
   final bool signupEmailPending;
   final bool isSubmitting;
   final String? errorMessage;
@@ -75,6 +77,7 @@ class AuthState {
   AuthState copyWith({
     AuthSession? session,
     String? pendingPhoneE164,
+    bool? qaAccessRequired,
     bool? signupEmailPending,
     bool? isSubmitting,
     String? errorMessage,
@@ -87,6 +90,9 @@ class AuthState {
       pendingPhoneE164: clearPendingPhone
           ? null
           : (pendingPhoneE164 ?? this.pendingPhoneE164),
+      qaAccessRequired: clearPendingPhone
+          ? false
+          : (qaAccessRequired ?? this.qaAccessRequired),
       signupEmailPending: signupEmailPending ?? this.signupEmailPending,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -156,9 +162,14 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(isSubmitting: true, clearError: true);
     final e164 = '${AppConstants.phoneCountryCode}$cleaned';
     try {
-      await _api.post('/v1/auth/otp/request', body: {'phone': e164});
+      final response = await _api.post(
+        '/v1/auth/otp/request',
+        body: {'phone': e164},
+      );
       state = state.copyWith(
         pendingPhoneE164: e164,
+        qaAccessRequired:
+            response is Map && response['qaAccessRequired'] == true,
         isSubmitting: false,
         clearError: true,
       );
@@ -175,7 +186,7 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> verifyOtp(String code) async {
+  Future<bool> verifyOtp(String code, {String? qaKey}) async {
     final pending = state.pendingPhoneE164;
     if (pending == null) {
       state = state.copyWith(errorMessage: authErrorStartAgain);
@@ -188,7 +199,11 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final raw = await _api.post(
         '/v1/auth/otp/verify',
-        body: {'phone': pending, 'code': cleaned},
+        body: {
+          'phone': pending,
+          'code': cleaned,
+          if (state.qaAccessRequired && qaKey != null) 'qaKey': qaKey,
+        },
       ) as Map<String, dynamic>;
 
       final accessToken = raw['accessToken'] as String;

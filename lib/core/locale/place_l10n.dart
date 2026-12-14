@@ -51,6 +51,7 @@ String deviceLocationMessage(
     DeviceLocationCode.turnOn => l10n.locationTurnOn,
     DeviceLocationCode.denied => l10n.locationDenied,
     DeviceLocationCode.blocked => l10n.locationBlocked,
+    DeviceLocationCode.unavailable => l10n.locationUnavailable,
     DeviceLocationCode.noPickupPlaces => l10n.locationNoPickupPlaces,
   };
 }
