@@ -1,7 +1,7 @@
 import { AppError, type Db } from '@maekel/shared';
 import {
-  afroMessageMigration, requestAfroMessageCode, usesAfroMessage,
-  validateAfroMessageBeta, verifyAfroMessageCode,
+  afroMessageMigration, isAfroMessageTestPhone, requestAfroMessageCode,
+  validateAfroMessageConfig, verifyAfroMessageCode,
 } from './afromessage-verification.js';
 
 const mode = process.env.AUTH_OTP_MODE ?? 'disabled';
@@ -9,12 +9,21 @@ const mockCode = process.env.MOCK_OTP_CODE;
 const verifyService = process.env.TWILIO_VERIFY_SERVICE_SID;
 const account = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
+export const requiresAfroMessage = mode === 'afromessage';
+
+export function verificationProvider(phone: string) {
+  return requiresAfroMessage || (mode === 'mock' && isAfroMessageTestPhone(phone))
+    ? 'afromessage' : mode;
+}
 
 export function validateVerificationConfig() {
   const production = process.env.MAEKEL_ENV === 'production';
-  if (production && (mode !== 'twilio' || !process.env.JWT_SECRET ||
-      process.env.JWT_SECRET === 'maekel-dev-secret-change-me')) {
-    throw new Error('Production requires Twilio Verify and a production JWT secret');
+  if (production && mode !== 'twilio' && !requiresAfroMessage) {
+    throw new Error('Production requires a real SMS verification provider');
+  }
+  const secret = process.env.JWT_SECRET;
+  if ((production || requiresAfroMessage) && (!secret || secret === 'maekel-dev-secret-change-me')) {
+    throw new Error('SMS-only sign-in requires a deployment JWT secret');
   }
   if (mode === 'twilio' && (!/^VA[\da-f]{32}$/i.test(verifyService ?? '') || !account || !authToken)) {
     throw new Error('Twilio Verify requires service and account credentials');
@@ -22,8 +31,8 @@ export function validateVerificationConfig() {
   if (mode === 'mock' && !/^\d{6}$/.test(mockCode ?? '')) {
     throw new Error('Mock sign-in requires an explicit six-digit QA code');
   }
-  if (!['twilio', 'mock', 'disabled'].includes(mode)) throw new Error('Unknown AUTH_OTP_MODE');
-  validateAfroMessageBeta(mode, production);
+  if (!['afromessage', 'twilio', 'mock', 'disabled'].includes(mode)) throw new Error('Unknown AUTH_OTP_MODE');
+  validateAfroMessageConfig(mode, production);
 }
 
 export const verificationMigrations = [`CREATE TABLE IF NOT EXISTS otp_limits (
@@ -71,9 +80,12 @@ async function provider(path: string, fields: Record<string, string>) {
 
 export async function requestPhoneCode(pool: Db, phone: string, address: string) {
   if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
+  if (requiresAfroMessage && !/^\+251[79]\d{8}$/.test(phone)) {
+    throw new AppError('Enter a valid Ethiopian mobile number.', 400, 'invalid_phone');
+  }
   await limit(pool, 'send', phone, address, 5);
-  if (usesAfroMessage(phone)) {
-    await requestAfroMessageCode(pool, phone);
+  if (verificationProvider(phone) === 'afromessage') {
+    await requestAfroMessageCode(pool, phone, requiresAfroMessage);
     return;
   }
   if (mode === 'twilio') {
@@ -92,7 +104,7 @@ export async function requestPhoneCode(pool: Db, phone: string, address: string)
 export async function verifyPhoneCode(pool: Db, phone: string, code: string, address: string) {
   if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
   await limit(pool, 'check', phone, address, 10);
-  if (usesAfroMessage(phone)) return verifyAfroMessageCode(pool, phone, code);
+  if (verificationProvider(phone) === 'afromessage') return verifyAfroMessageCode(pool, phone, code);
   if (mode === 'twilio') return await provider('VerificationCheck', { To: phone, Code: code }) === 'approved';
   const result = await pool.query(
     `UPDATE otp_challenges SET consumed_at = NOW()
