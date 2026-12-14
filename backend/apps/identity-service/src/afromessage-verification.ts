@@ -4,7 +4,6 @@ import { z } from 'zod';
 const token = process.env.AFROMESSAGE_API_TOKEN?.trim();
 const sender = process.env.AFROMESSAGE_SENDER?.trim();
 const identifier = process.env.AFROMESSAGE_IDENTIFIER_ID?.trim();
-const dailyLimit = Number(process.env.AFROMESSAGE_DAILY_SMS_LIMIT ?? 100);
 const testPhones = new Set(
   (process.env.AFROMESSAGE_TEST_PHONES ?? '').split(',').map(phone => phone.trim()).filter(Boolean),
 );
@@ -20,16 +19,9 @@ const providerReply = z.discriminatedUnion('acknowledge', [
   }).optional() }),
 ]);
 
-export const isAfroMessageTestPhone = (phone: string) => testPhones.has(phone);
+export const usesAfroMessage = (phone: string) => testPhones.has(phone);
 
-export function validateAfroMessageConfig(mode: string, production: boolean) {
-  if (mode === 'afromessage') {
-    if (!token || !sender) throw new Error('AfroMessage SMS-only mode requires an API token and an approved sender');
-    if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 2_147_483_647) {
-      throw new Error('AFROMESSAGE_DAILY_SMS_LIMIT must be a positive integer');
-    }
-    return;
-  }
+export function validateAfroMessageBeta(mode: string, production: boolean) {
   if (!testPhones.size) return;
   if (production || mode !== 'mock') {
     throw new Error('AfroMessage beta recipients require mock mode in a QA environment');
@@ -98,47 +90,21 @@ async function callAfroMessage(path: 'challenge' | 'verify', params: Record<stri
   }
 }
 
-async function reserveChallenge(pool: Db, phone: string, requestId: string, publicMode: boolean) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const slot = await client.query(
-      `INSERT INTO otp_afromessage_challenges (phone_e164, request_id, expires_at, resend_at)
-       VALUES ($1, $2, NOW() + make_interval(secs => $3), NOW() + INTERVAL '30 seconds')
-       ON CONFLICT (phone_e164) DO UPDATE SET request_id = EXCLUDED.request_id,
-         verification_id = NULL, expires_at = EXCLUDED.expires_at,
-         resend_at = EXCLUDED.resend_at, consumed_at = NULL
-       WHERE otp_afromessage_challenges.resend_at <= NOW()
-       RETURNING request_id`,
-      [phone, requestId, ttlSeconds],
-    );
-    if (!slot.rowCount) {
-      throw new AppError('Wait 30 seconds before requesting another code.', 429, 'otp_rate_limited');
-    }
-    if (publicMode) {
-      const budget = await client.query(
-        `INSERT INTO otp_limits (scope, subject, window_start, attempts)
-         VALUES ('afromessage_daily', 'all', date_trunc('day', NOW(), 'Africa/Addis_Ababa'), 1)
-         ON CONFLICT (scope, subject, window_start) DO UPDATE SET attempts = otp_limits.attempts + 1
-         WHERE otp_limits.attempts < $1 RETURNING attempts`,
-        [dailyLimit],
-      );
-      if (!budget.rowCount) {
-        throw new AppError('The daily SMS limit has been reached. Please try again tomorrow.', 429, 'otp_daily_limit');
-      }
-    }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-export async function requestAfroMessageCode(pool: Db, phone: string, publicMode: boolean) {
+export async function requestAfroMessageCode(pool: Db, phone: string) {
   const requestId = crypto.randomUUID();
-  await reserveChallenge(pool, phone, requestId, publicMode);
+  const slot = await pool.query(
+    `INSERT INTO otp_afromessage_challenges (phone_e164, request_id, expires_at, resend_at)
+     VALUES ($1, $2, NOW() + make_interval(secs => $3), NOW() + INTERVAL '30 seconds')
+     ON CONFLICT (phone_e164) DO UPDATE SET request_id = EXCLUDED.request_id,
+       verification_id = NULL, expires_at = EXCLUDED.expires_at,
+       resend_at = EXCLUDED.resend_at, consumed_at = NULL
+     WHERE otp_afromessage_challenges.resend_at <= NOW()
+     RETURNING request_id`,
+    [phone, requestId, ttlSeconds],
+  );
+  if (!slot.rowCount) {
+    throw new AppError('Wait 30 seconds before requesting another code.', 429, 'otp_rate_limited');
+  }
 
   const result = await callAfroMessage('challenge', {
     to: phone, len: '6', t: '0', ttl: String(ttlSeconds),

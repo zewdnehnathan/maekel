@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   }
 
   // Existing QA deployments may predate the explicit OTP-mode setting.
-  // Production Identity requires a real SMS provider and a deployment secret.
+  // The production Identity service still requires Twilio and a production secret.
   if (process.env.MAEKEL_ENV !== 'production') {
     process.env.AUTH_OTP_MODE ??= 'mock';
     if (process.env.AUTH_OTP_MODE === 'mock' &&
