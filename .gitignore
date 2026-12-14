@@ -50,6 +50,7 @@ app.*.map.json
 # Backend
 backend/node_modules/
 backend/**/dist/
+backend/**/*.tsbuildinfo
 backend/.env
 backend/**/node_modules/
 backend/apps/market-service/uploads/
