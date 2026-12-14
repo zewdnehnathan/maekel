@@ -13,7 +13,7 @@ import {
 } from '@maekel/shared';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
-import { requestPhoneCode, validateVerificationConfig, verificationMigration, verifyPhoneCode } from './phone-verification.js';
+import { requestPhoneCode, validateVerificationConfig, verificationMigrations, verifyPhoneCode } from './phone-verification.js';
 
 const port = envInt('IDENTITY_PORT', 3001);
 const pool = createPool(databaseUrl('maekel_identity'));
@@ -99,7 +99,7 @@ async function boot() {
     )`,
     `CREATE INDEX IF NOT EXISTS refresh_session_idx ON refresh_tokens (session_id, user_id)
      WHERE revoked_at IS NULL`,
-    verificationMigration,
+    ...verificationMigrations,
   ]);
 
   await reconcileStaffRoles();

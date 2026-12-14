@@ -1,4 +1,8 @@
 import { AppError, type Db } from '@maekel/shared';
+import {
+  afroMessageMigration, requestAfroMessageCode, usesAfroMessage,
+  validateAfroMessageBeta, verifyAfroMessageCode,
+} from './afromessage-verification.js';
 
 const mode = process.env.AUTH_OTP_MODE ?? 'disabled';
 const mockCode = process.env.MOCK_OTP_CODE;
@@ -19,15 +23,16 @@ export function validateVerificationConfig() {
     throw new Error('Mock sign-in requires an explicit six-digit QA code');
   }
   if (!['twilio', 'mock', 'disabled'].includes(mode)) throw new Error('Unknown AUTH_OTP_MODE');
+  validateAfroMessageBeta(mode, production);
 }
 
-export const verificationMigration = `CREATE TABLE IF NOT EXISTS otp_limits (
+export const verificationMigrations = [`CREATE TABLE IF NOT EXISTS otp_limits (
   scope TEXT NOT NULL,
   subject TEXT NOT NULL,
   window_start TIMESTAMPTZ NOT NULL,
   attempts INT NOT NULL,
   PRIMARY KEY (scope, subject, window_start)
-)`;
+)`, afroMessageMigration];
 
 async function limit(pool: Db, scope: string, phone: string, address: string, attempts: number) {
   const result = await pool.query(
@@ -67,6 +72,10 @@ async function provider(path: string, fields: Record<string, string>) {
 export async function requestPhoneCode(pool: Db, phone: string, address: string) {
   if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
   await limit(pool, 'send', phone, address, 5);
+  if (usesAfroMessage(phone)) {
+    await requestAfroMessageCode(pool, phone);
+    return;
+  }
   if (mode === 'twilio') {
     if (await provider('Verifications', { To: phone, Channel: 'sms' }) !== 'pending') {
       throw new AppError('Could not send a verification code', 503, 'otp_unavailable');
@@ -83,6 +92,7 @@ export async function requestPhoneCode(pool: Db, phone: string, address: string)
 export async function verifyPhoneCode(pool: Db, phone: string, code: string, address: string) {
   if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
   await limit(pool, 'check', phone, address, 10);
+  if (usesAfroMessage(phone)) return verifyAfroMessageCode(pool, phone, code);
   if (mode === 'twilio') return await provider('VerificationCheck', { To: phone, Code: code }) === 'approved';
   const result = await pool.query(
     `UPDATE otp_challenges SET consumed_at = NOW()

@@ -125,3 +125,17 @@ Without `--dart-define`, the app still talks to local `10.0.2.2:8080` / `127.0.0
 - Tables/seeds are created automatically on service boot (migrate + seed).
 - If deploy crashes with out-of-memory, upgrade that one web service to **Starter**.
 - Rotate `JWT_SECRET` / DB password after public demos if the URL was shared widely.
+
+## 6. Test real SMS on this QA deployment
+
+Create an [AfroMessage Beta Tester account](https://www.afromessage.com/), verify it and generate an API token in its dashboard. Use the existing Render `maekel-api` service and existing Maekel web app.
+
+In Render's Environment settings, save the following together and redeploy:
+
+- `AFROMESSAGE_API_TOKEN` is the dashboard token. Store it as a server secret.
+- `AFROMESSAGE_TEST_PHONES` lists consenting testers' mobiles in `+251` E.164 format, separated by commas. Include a test SIM from each carrier you want to verify.
+- Keep `AUTH_OTP_MODE=mock` on this QA service. The listed numbers use real SMS, and the other QA numbers use the demo code.
+
+Leave `AFROMESSAGE_SENDER` and `AFROMESSAGE_IDENTIFIER_ID` empty to use the account's default beta sender and identifier. Set them only when the account has an approved sender or a specific identifier for this integration.
+
+Use an incognito tab on the existing site to request a code for a listed number. Wait for the handset to receive it and complete sign-in. The code expires after five minutes. Wait at least 30 seconds before asking for another code. Check both carriers, and record the delivery time and whether sign-in completed. To return to demo OTP for all QA numbers, clear `AFROMESSAGE_TEST_PHONES`, remove the test token from Render and redeploy.
