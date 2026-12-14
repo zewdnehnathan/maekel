@@ -14,7 +14,9 @@ const providerReply = z.discriminatedUnion('acknowledge', [
     to: z.string().optional(),
     phone: z.string().optional(),
   }) }),
-  z.object({ acknowledge: z.literal('error') }),
+  z.object({ acknowledge: z.literal('error'), response: z.object({
+    errors: z.array(z.string()).optional(),
+  }).optional() }),
 ]);
 
 export const usesAfroMessage = (phone: string) => testPhones.has(phone);
@@ -42,10 +44,21 @@ function unavailable() {
   return new AppError('Phone verification is temporarily unavailable. Please retry.', 503, 'otp_unavailable');
 }
 
+function rejectionCategory(errors: string[] = []) {
+  const message = errors.join(' ');
+  if (/sender|identifier|short.?code/i.test(message)) return 'sender_or_identifier';
+  if (/balance|credit/i.test(message)) return 'insufficient_credit';
+  if (/token|api key|unauthori[sz]ed|permission/i.test(message)) return 'authorization';
+  if (/verif/i.test(message) && /recipient|contact|phone/i.test(message)) return 'recipient_verification';
+  if (/recipient|contact|phone/i.test(message)) return 'recipient';
+  return 'other_rejection';
+}
+
 async function callAfroMessage(path: 'challenge' | 'verify', params: Record<string, string>) {
   if (!token) throw unavailable();
   const url = new URL(`https://api.afromessage.com/api/${path}`);
   url.search = new URLSearchParams(params).toString();
+  let status: number | undefined;
   try {
     const result = await fetch(url, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
@@ -53,14 +66,26 @@ async function callAfroMessage(path: 'challenge' | 'verify', params: Record<stri
       redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });
+    status = result.status;
     if (result.status === 429) {
       throw new AppError('Too many verification attempts. Try again later.', 429, 'otp_rate_limited');
     }
-    if (!result.ok) throw unavailable();
-    return providerReply.parse(await result.json());
+    const reply = providerReply.safeParse(await result.json());
+    if (!result.ok || !reply.success) {
+      const reason = reply.success && reply.data.acknowledge === 'error'
+        ? rejectionCategory(reply.data.response?.errors)
+        : !result.ok ? 'http_error' : 'unexpected_response';
+      console.warn('AfroMessage request failed', { path, status, reason });
+      throw unavailable();
+    }
+    if (path === 'challenge' && reply.data.acknowledge === 'error') {
+      console.warn('AfroMessage request rejected', { path, status, reason: rejectionCategory(reply.data.response?.errors) });
+    }
+    return reply.data;
   } catch (error) {
     // Provider URLs and response bodies can contain the live OTP.
     if (error instanceof AppError) throw error;
+    console.warn('AfroMessage request failed', { path, status, reason: status === undefined ? 'network_or_timeout' : 'unreadable_response' });
     throw unavailable();
   }
 }
@@ -87,7 +112,11 @@ export async function requestAfroMessageCode(pool: Db, phone: string) {
     ...(sender ? { sender } : {}),
     ...(identifier ? { from: identifier } : {}),
   });
-  if (result.acknowledge !== 'success' || result.response.to !== phone) throw unavailable();
+  if (result.acknowledge !== 'success') throw unavailable();
+  if (result.response.to !== phone) {
+    console.warn('AfroMessage request failed', { path: 'challenge', reason: 'unexpected_recipient' });
+    throw unavailable();
+  }
   const saved = await pool.query(
     `UPDATE otp_afromessage_challenges SET verification_id = $3
      WHERE phone_e164 = $1 AND request_id = $2 AND expires_at > NOW()`,

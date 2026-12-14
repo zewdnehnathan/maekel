@@ -48,7 +48,9 @@ test('QA isolates real SMS numbers and enforces challenge expiry and single use'
       assert.equal(url.searchParams.get('len'), '6');
       assert.equal(url.searchParams.get('ttl'), '300');
       assert.equal(url.searchParams.has('sender'), false);
-      if (providerFailed) return new Response(null, { status: 503 });
+      if (providerFailed) return Response.json({ acknowledge: 'error', response: {
+        errors: [`Verify phone ${betaPhone} with code 142857`],
+      } });
       return Response.json({ acknowledge: 'success', response: {
         to: betaPhone, verificationId: `verification-${challengeCount}`, code: '142857',
       } });
@@ -85,6 +87,10 @@ test('QA isolates real SMS numbers and enforces challenge expiry and single use'
   await pool.query('UPDATE otp_afromessage_challenges SET expires_at = NOW(), resend_at = NOW()');
   assert.equal(await verifyPhoneCode(pool, betaPhone, '142857', address), false);
   providerFailed = true;
+  const warn = t.mock.method(console, 'warn', () => {});
   await assert.rejects(requestPhoneCode(pool, betaPhone, address), { code: 'otp_unavailable' });
+  assert.deepEqual(warn.mock.calls[0].arguments, ['AfroMessage request rejected', {
+    path: 'challenge', status: 200, reason: 'recipient_verification',
+  }]);
   assert.equal(await verifyPhoneCode(pool, betaPhone, '827364', address), false);
 });
