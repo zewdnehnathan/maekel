@@ -2,9 +2,9 @@
  * Single-process demo/QA boot for Render free tier.
  * Imports every service into one Node process (one V8 heap, many ports).
  */
-import '@maekel/shared';
-
 async function main(): Promise<void> {
+  await import('@maekel/shared');
+
   if (process.env.PORT) {
     process.env.GATEWAY_PORT = process.env.PORT;
   }
