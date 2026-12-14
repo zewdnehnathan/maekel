@@ -42,6 +42,7 @@ abstract class RideRepository {
     required String tripId,
     required String reason,
     String? note,
+    bool urgent = false,
   });
   Stream<void> get changes;
 }
@@ -183,7 +184,8 @@ class InMemoryRideRepository implements RideRepository {
     const baseEtb = 100;
     const perKm = 16.0;
     const minFare = 120;
-    final distanceKm = const Distance().as(
+    final distanceKm =
+        const Distance().as(
           LengthUnit.Meter,
           LatLng(pickupLat, pickupLng),
           LatLng(dropoffLat, dropoffLng),
@@ -452,19 +454,21 @@ class InMemoryRideRepository implements RideRepository {
   Future<DriverEarningsToday> getDriverEarningsToday(String driverId) async {
     final start = DateTime.now();
     final dayStart = DateTime(start.year, start.month, start.day);
-    final trips = _trips
-        .where(
-          (t) =>
-              t.driverId == driverId &&
-              t.status == TripStatus.completed &&
-              t.completedAt != null &&
-              !t.completedAt!.isBefore(dayStart),
-        )
-        .toList()
-      ..sort(
-        (a, b) => (b.completedAt ?? b.createdAt)
-            .compareTo(a.completedAt ?? a.createdAt),
-      );
+    final trips =
+        _trips
+            .where(
+              (t) =>
+                  t.driverId == driverId &&
+                  t.status == TripStatus.completed &&
+                  t.completedAt != null &&
+                  !t.completedAt!.isBefore(dayStart),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b.completedAt ?? b.createdAt).compareTo(
+              a.completedAt ?? a.createdAt,
+            ),
+          );
     final total = trips.fold<int>(0, (sum, t) => sum + t.fareEtb);
     return DriverEarningsToday(totalEtb: total, trips: trips);
   }
@@ -498,6 +502,7 @@ class InMemoryRideRepository implements RideRepository {
     required String tripId,
     required String reason,
     String? note,
+    bool urgent = false,
   }) async {
     return RideMisconductReport(
       id: 'local-rep',

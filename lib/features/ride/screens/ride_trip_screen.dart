@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/ride_map.dart';
+import '../components/ride_contact.dart';
+import '../services/api_ride_repository.dart';
 import '../components/ride_shell.dart';
 import '../models/ride_models.dart';
 import '../providers/ride_providers.dart';
@@ -23,83 +24,24 @@ class RideTripScreen extends ConsumerStatefulWidget {
 class _RideTripScreenState extends ConsumerState<RideTripScreen> {
   int _rating = 5;
 
-  Future<void> _reportMisconduct(String tripId) async {
-    const reasons = <String, String>{
-      'unsafe_driving': 'Unsafe driving',
-      'harassment': 'Harassment',
-      'rude_behavior': 'Rude behavior',
-      'vehicle_issue': 'Vehicle issue',
-      'other': 'Other',
-    };
-    String selected = 'unsafe_driving';
-    final noteController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setLocal) {
-            return AlertDialog(
-              backgroundColor: MaekelColors.panel,
-              title: const Text('Report safety / misconduct'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    // ignore: deprecated_member_use
-                    value: selected,
-                    items: [
-                      for (final e in reasons.entries)
-                        DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setLocal(() => selected = v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Details (optional)',
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Submit'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    if (confirmed != true) return;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    final repository = ref.read(rideRepositoryProvider);
     try {
-      await ref.read(rideRepositoryProvider).reportMisconduct(
-            tripId: tripId,
-            reason: selected,
-            note: noteController.text.trim().isEmpty
-                ? null
-                : noteController.text.trim(),
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Report sent to Ride ops')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
-      }
+      if (repository is ApiRideRepository)
+        await repository.loadTrip(widget.tripId);
+    } catch (_) {
+      // The link may reference a closed or unavailable trip.
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -112,22 +54,24 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
       return RideShell(
         title: AppLocalizations.of(context)!.rideTripTitle,
         showBottomNav: false,
-        child: Center(child: Text(AppLocalizations.of(context)!.rideTripNotFound)),
+        child: Center(
+          child: _loading
+              ? const CircularProgressIndicator()
+              : Text(AppLocalizations.of(context)!.rideTripNotFound),
+        ),
       );
     }
 
     final pickup = repo.getPlace(trip.pickupId);
     final dropoff = repo.getPlace(trip.dropoffId);
-    final driver =
-        trip.driverId == null ? null : repo.getDriver(trip.driverId!);
-    final liveDriver = driver?.point;
-    final driverPoint = liveDriver ??
-        estimateDriverPoint(
-          status: trip.status,
-          pickup: pickup,
-          dropoff: dropoff,
-          driver: driver,
-        );
+    final driver = trip.driverId == null
+        ? null
+        : repo.getDriver(trip.driverId!);
+    final mine = trip.passengerId == ref.watch(rideUserIdProvider);
+    final isOpen =
+        trip.status != TripStatus.completed &&
+        trip.status != TripStatus.cancelled;
+    final driverPoint = mine && isOpen ? driver?.point : null;
     final mapPickup = trip.pickupPoint ?? pickup?.point;
     final mapDropoff = trip.dropoffPoint ?? dropoff?.point;
     final l10n = AppLocalizations.of(context)!;
@@ -143,6 +87,7 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
             pickupPoint: mapPickup,
             dropoffPoint: mapDropoff,
             driverPoint: driverPoint,
+            routePoints: trip.routePoints,
             height: 300,
           ),
           const SizedBox(height: 14),
@@ -152,26 +97,23 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  trip.status.localized(AppLocalizations.of(context)!).toUpperCase(),
+                  trip.status
+                      .localized(AppLocalizations.of(context)!)
+                      .toUpperCase(),
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  l10n.rideVehicleFare(
-                    trip.fareEtb,
-                    vehicleLabel,
-                  ),
-                  style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                        fontSize: 32,
-                        color: MaekelColors.signal,
-                      ),
+                  l10n.rideVehicleFare(trip.fareEtb, vehicleLabel),
+                  style: Theme.of(context).textTheme.displayMedium
+                      ?.copyWith(fontSize: 32, color: MaekelColors.signal),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   l10n.rideFrom(
                     localizedPlace(
                       l10n,
-                      pickup?.name ?? trip.pickupId,
+                      pickup?.name ?? l10n.rideTripPickupPin,
                     ),
                   ),
                 ),
@@ -179,7 +121,7 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
                   l10n.rideTo(
                     localizedPlace(
                       l10n,
-                      dropoff?.name ?? trip.dropoffId,
+                      dropoff?.name ?? l10n.rideTripDropoffPin,
                     ),
                   ),
                 ),
@@ -192,18 +134,26 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
                   Text(
                     AppLocalizations.of(context)!
                         .rideDriverEta(trip.etaMinutes!),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: MaekelColors.signal,
-                        ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: MaekelColors.signal),
                   ),
                 ],
                 const SizedBox(height: 8),
                 Text(
-                  trip.wasNoDriver
+                  trip.cashReceivedAt != null
+                      ? l10n.rideCashReceived
+                      : trip.wasNoDriver
                       ? AppLocalizations.of(context)!.rideNoDriverAvailable
                       : AppLocalizations.of(context)!.ridePayCashLocked,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
+                if (trip.cashReceivedAt case final receipt?) ...[
+                  Text(
+                    MaterialLocalizations.of(context)
+                        .formatFullDate(receipt.toLocal()),
+                  ),
+                  SelectableText(trip.id),
+                ],
               ],
             ),
           ),
@@ -217,7 +167,7 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
               ),
             ),
           ],
-          if (driver != null) ...[
+          if (mine && driver != null) ...[
             const SizedBox(height: 14),
             GlassPanel(
               child: Row(
@@ -255,38 +205,35 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
                       ],
                     ),
                   ),
-                  IconButton.filled(
-                    onPressed: () => launchUrl(
-                      Uri(scheme: 'tel', path: driver.phoneE164),
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: MaekelColors.ride,
-                      foregroundColor: MaekelColors.voidBlack,
-                    ),
-                    icon: const Icon(Icons.call_rounded),
-                    tooltip: AppLocalizations.of(context)!.rideCallDriver,
-                  ),
                 ],
               ),
             ),
           ],
           const SizedBox(height: 16),
-          if (trip.canCancel)
+          if (isOpen && trip.driverId != null && repo is ApiRideRepository)
+            OutlinedButton.icon(
+              onPressed: () => showRideChat(context, repo, trip.id),
+              icon: const Icon(Icons.chat_outlined),
+              label: Text(l10n.rideSecureChat),
+            ),
+          if (mine && isOpen && trip.driverId != null && driverPoint == null)
+            Text(l10n.rideGpsUnavailable),
+          if (mine && trip.canCancel)
             OutlinedButton(
               onPressed: () async {
                 try {
                   await ref.read(rideRepositoryProvider).cancelTrip(trip.id);
                 } catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('$e')),
-                    );
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$e')));
                   }
                 }
               },
               child: Text(AppLocalizations.of(context)!.rideCancelTrip),
             ),
-          if (trip.status == TripStatus.completed &&
+          if (mine &&
+              trip.status == TripStatus.completed &&
               trip.passengerRating == null) ...[
             const SizedBox(height: 16),
             Text(
@@ -312,18 +259,15 @@ class _RideTripScreenState extends ConsumerState<RideTripScreen> {
           if (trip.passengerRating != null) ...[
             const SizedBox(height: 12),
             Text(
-              AppLocalizations.of(context)!
-                  .rideYouRated(trip.passengerRating!),
+              AppLocalizations.of(context)!.rideYouRated(trip.passengerRating!),
             ),
           ],
-          if (trip.status == TripStatus.completed ||
-              trip.status == TripStatus.cancelled ||
-              trip.status == TripStatus.inProgress) ...[
+          if (trip.driverId != null) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () => _reportMisconduct(trip.id),
+              onPressed: () => showRideSafetyReport(context, repo, trip.id),
               icon: const Icon(Icons.report_gmailerrorred_outlined),
-              label: const Text('Report safety issue'),
+              label: Text(l10n.rideSafetyReport),
             ),
           ],
         ],

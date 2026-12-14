@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -40,8 +42,7 @@ class AuthSession {
   bool get isFoodOps => isPlatformAdmin || roles.contains('food_ops');
 
   /// Assigned restaurant staff (not Food ops — ops uses Food ops screen).
-  bool get isFoodMerchant =>
-      isPlatformAdmin || roles.contains('food_merchant');
+  bool get isFoodMerchant => isPlatformAdmin || roles.contains('food_merchant');
 
   bool get isFoodDeliveryMerchant =>
       isPlatformAdmin || roles.contains('food_delivery_merchant');
@@ -98,7 +99,49 @@ class AuthNotifier extends Notifier<AuthState> {
   ApiClient get _api => ref.read(apiClientProvider);
 
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    final tokens = _tokens;
+    tokens.onExpired = _clearSession;
+    ref.onDispose(() => tokens.onExpired = null);
+    unawaited(Future.microtask(_restoreSession));
+    return const AuthState();
+  }
+
+  Future<void> _restoreSession() async {
+    final tokens = _tokens;
+    final generation = tokens.generation;
+    final refresh = await tokens.storedRefreshToken();
+    if (refresh == null ||
+        tokens.generation != generation ||
+        state.isSubmitting ||
+        state.pendingPhoneE164 != null)
+      return;
+    tokens.startSession(null, refresh);
+    try {
+      if (!await _api.refreshSession()) return;
+      final profile =
+          await _api.get('/v1/me', auth: true) as Map<String, dynamic>;
+      if (tokens.generation != generation + 1 ||
+          state.isSubmitting ||
+          state.pendingPhoneE164 != null)
+        return;
+      final userId = profile['userId'] as String;
+      state = AuthState(
+        signupEmailPending: profile['signupEmailPending'] == true,
+        session: AuthSession(
+          userId: userId,
+          phoneE164: profile['phone'] as String,
+          accessToken: tokens.accessToken!,
+          roles: (profile['roles'] as List).cast<String>(),
+          accountStatus: profile['accountStatus'] as String? ?? 'active',
+          warnMessage: profile['warnMessage'] as String?,
+        ),
+      );
+      await _hydrateRepos(userId);
+    } catch (_) {
+      // The sign-in screen remains usable if the server cannot restore the session.
+    }
+  }
 
   Future<bool> submitPhone(String localDigits) async {
     final cleaned = localDigits.replaceAll(RegExp(r'\D'), '');
@@ -157,7 +200,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final accountStatus = (raw['accountStatus'] as String?) ?? 'active';
       final warnMessage = raw['warnMessage'] as String?;
 
-      _tokens.setAccessToken(accessToken);
+      _tokens.startSession(accessToken, raw['refreshToken'] as String?);
       state = AuthState(
         signupEmailPending: raw['signupEmailPending'] == true,
         session: AuthSession(
@@ -210,7 +253,10 @@ class AuthNotifier extends Notifier<AuthState> {
       );
     } catch (_) {
       if (state.session != session) return;
-      state = state.copyWith(isSubmitting: false, errorMessage: authErrorSignupEmail);
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: authErrorSignupEmail,
+      );
     }
   }
 
@@ -234,7 +280,26 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   void signOut() {
+    final refresh = _tokens.refreshToken;
+    if (refresh != null) {
+      unawaited(_revokeSession(refresh));
+    }
     _tokens.clear();
+    _clearSession();
+  }
+
+  Future<void> _revokeSession(String refresh) async {
+    try {
+      await _api.post(
+        '/v1/auth/session/revoke',
+        body: {'refreshToken': refresh},
+      );
+    } catch (_) {
+      // Local sign-out still succeeds if the device is offline.
+    }
+  }
+
+  void _clearSession() {
     final market = ref.read(marketRepositoryProvider);
     if (market is ApiMarketRepository) {
       market.clearAuthed();
@@ -247,6 +312,8 @@ class AuthNotifier extends Notifier<AuthState> {
     if (events is ApiEventsRepository) {
       events.clearAuthed();
     }
+    final ride = ref.read(rideRepositoryProvider);
+    if (ride is ApiRideRepository) ride.clearAuthed();
     state = const AuthState();
   }
 
@@ -255,4 +322,6 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 }
 
-final authProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authProvider = NotifierProvider<AuthNotifier, AuthState>(
+  AuthNotifier.new,
+);

@@ -22,6 +22,8 @@ services:
         generateValue: true
       - key: JWT_ACCESS_TTL_SEC
         value: "3600"
+      - key: AUTH_OTP_MODE
+        value: mock
       - key: MOCK_OTP_CODE
         value: "555555"
       # Comma-separated E.164 phones that bootstrap as platform admins / Market ops.

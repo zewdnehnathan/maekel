@@ -10,6 +10,101 @@ class AppLocalizationsAm extends AppLocalizations {
   AppLocalizationsAm([String locale = 'am']) : super(locale);
 
   @override
+  String get rideReofferTrip => 'ጉዞውን ለሌላ አሽከርካሪ አቅርብ';
+
+  @override
+  String get rideNoSafetyReports => 'በመጠባበቅ ላይ ያለ የደህንነት ሪፖርት የለም';
+
+  @override
+  String get rideWarn => 'አስጠንቅቅ';
+
+  @override
+  String get rideDismissReport => 'ሪፖርቱን ዝጋ';
+
+  @override
+  String get rideSecureChat => 'የጉዞ ውይይት';
+
+  @override
+  String get rideWriteMessage => 'መልዕክት ይጻፉ';
+
+  @override
+  String get rideSendMessage => 'መልዕክት ይላኩ';
+
+  @override
+  String get rideSafetyReport => 'የደህንነት ችግር ያሳውቁ';
+
+  @override
+  String get rideUrgentReport => 'ለጉዞ ድጋፍ አስቸኳይ መሆኑን ያመልክቱ';
+
+  @override
+  String get rideSafetyEmergency =>
+      'አስቸኳይ አደጋ ካለ የአካባቢዎን የአደጋ ጊዜ አገልግሎት ያነጋግሩ።';
+
+  @override
+  String get rideReportReceived => 'ሪፖርቱ ለጉዞ ድጋፍ ተልኳል';
+
+  @override
+  String get rideGpsUnavailable => 'የአሽከርካሪው የቀጥታ አካባቢ አይገኝም';
+
+  @override
+  String get rideDriverProfileTitle => 'የአሽከርካሪና የተሽከርካሪ መረጃ';
+
+  @override
+  String get rideDriverName => 'ሙሉ ስም';
+
+  @override
+  String get rideVehiclePlate => 'የሰሌዳ ቁጥር';
+
+  @override
+  String get rideVehicleModel => 'የተሽከርካሪ አምራች እና ሞዴል';
+
+  @override
+  String get rideVehicleColor => 'የተሽከርካሪ ቀለም';
+
+  @override
+  String get rideVerificationCase => 'የማረጋገጫ መዝገብ ቁጥር';
+
+  @override
+  String get rideVerificationChecks =>
+      'መታወቂያ፣ ፈቃድ፣ ተሽከርካሪ፣ መድን፣ የቀድሞ መዝገብ እና ሥልጠና አረጋግጫለሁ።';
+
+  @override
+  String get rideVerificationExpiry => 'የማረጋገጫውን ማብቂያ ቀን ይምረጡ';
+
+  @override
+  String get rideOpsReason => 'የውሳኔው ምክንያት';
+
+  @override
+  String get rideCashReceived => 'ጥሬ ገንዘብ ተቀብሏል';
+
+  @override
+  String get rideTripPickupPin => 'የመነሻ ቦታ';
+
+  @override
+  String get rideTripDropoffPin => 'የመድረሻ ቦታ';
+
+  @override
+  String get rideLoadOlder => 'የቆዩ ጉዞዎችን ጫን';
+
+  @override
+  String get rideUnsafeDriving => 'አደገኛ አሽከርካሪነት';
+
+  @override
+  String get rideHarassment => 'ትንኮሳ';
+
+  @override
+  String get rideRudeBehavior => 'ብልግና';
+
+  @override
+  String get rideVehicleIssue => 'የተሽከርካሪ ችግር';
+
+  @override
+  String get rideOtherSafetyIssue => 'ሌላ ችግር';
+
+  @override
+  String get rideQuoteExpired => 'የዋጋ ግምቱ አብቅቷል። አዲስ ግምት ይጠይቁ።';
+
+  @override
   String get appName => 'መአከል';
 
   @override

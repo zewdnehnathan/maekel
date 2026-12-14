@@ -29,7 +29,7 @@ export function databaseUrl(dbName: string): string {
   const ssl =
     (process.env.POSTGRES_SSL ?? '').toLowerCase() === 'true' ||
     (process.env.POSTGRES_SSL ?? '') === '1'
-      ? '?sslmode=require'
+      ? process.env.MAEKEL_ENV === 'production' ? '?sslmode=verify-full' : '?sslmode=require'
       : '';
   return `postgres://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${dbName}${ssl}`;
 }

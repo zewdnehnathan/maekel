@@ -10,6 +10,101 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get rideReofferTrip => 'Reoffer this ride';
+
+  @override
+  String get rideNoSafetyReports => 'No pending safety reports';
+
+  @override
+  String get rideWarn => 'Warn';
+
+  @override
+  String get rideDismissReport => 'Dismiss report';
+
+  @override
+  String get rideSecureChat => 'Trip chat';
+
+  @override
+  String get rideWriteMessage => 'Write a message';
+
+  @override
+  String get rideSendMessage => 'Send message';
+
+  @override
+  String get rideSafetyReport => 'Report a safety issue';
+
+  @override
+  String get rideUrgentReport => 'Mark as urgent for Ride support';
+
+  @override
+  String get rideSafetyEmergency =>
+      'For immediate danger, contact local emergency services.';
+
+  @override
+  String get rideReportReceived => 'Report sent to Ride support';
+
+  @override
+  String get rideGpsUnavailable => 'Live driver location is unavailable';
+
+  @override
+  String get rideDriverProfileTitle => 'Driver and vehicle details';
+
+  @override
+  String get rideDriverName => 'Full name';
+
+  @override
+  String get rideVehiclePlate => 'Vehicle plate';
+
+  @override
+  String get rideVehicleModel => 'Vehicle make and model';
+
+  @override
+  String get rideVehicleColor => 'Vehicle color';
+
+  @override
+  String get rideVerificationCase => 'Verification case reference';
+
+  @override
+  String get rideVerificationChecks =>
+      'I verified identity, licence, vehicle, insurance, background check, and training.';
+
+  @override
+  String get rideVerificationExpiry => 'Choose verification expiry';
+
+  @override
+  String get rideOpsReason => 'Reason for this decision';
+
+  @override
+  String get rideCashReceived => 'Cash received';
+
+  @override
+  String get rideTripPickupPin => 'Pickup pin';
+
+  @override
+  String get rideTripDropoffPin => 'Drop-off pin';
+
+  @override
+  String get rideLoadOlder => 'Load older trips';
+
+  @override
+  String get rideUnsafeDriving => 'Unsafe driving';
+
+  @override
+  String get rideHarassment => 'Harassment';
+
+  @override
+  String get rideRudeBehavior => 'Rude behavior';
+
+  @override
+  String get rideVehicleIssue => 'Vehicle issue';
+
+  @override
+  String get rideOtherSafetyIssue => 'Other issue';
+
+  @override
+  String get rideQuoteExpired => 'The fare quote expired. Request a new quote.';
+
+  @override
   String get appName => 'Maekel';
 
   @override

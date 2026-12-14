@@ -5,13 +5,14 @@ export type AccessClaims = {
   sub: string;
   phone: string;
   roles: string[];
+  sessionId?: string;
 };
 
 export function signAccessToken(claims: AccessClaims): string {
   const secret = env('JWT_SECRET', 'maekel-dev-secret-change-me');
   const ttl = envInt('JWT_ACCESS_TTL_SEC', 3600);
   return jwt.sign(
-    { phone: claims.phone, roles: claims.roles },
+    { phone: claims.phone, roles: claims.roles, sid: claims.sessionId },
     secret,
     { subject: claims.sub, expiresIn: ttl },
   );
@@ -27,6 +28,7 @@ export function verifyAccessToken(token: string): AccessClaims {
     sub: payload.sub,
     phone: payload.phone,
     roles: Array.isArray(payload.roles) ? (payload.roles as string[]) : [],
+    sessionId: typeof payload.sid === 'string' ? payload.sid : undefined,
   };
 }
 

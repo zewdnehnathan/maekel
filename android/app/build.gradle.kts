@@ -29,11 +29,25 @@ android {
         versionName = flutter.versionName
     }
 
+    val keyPath = System.getenv("MAEKEL_ANDROID_KEYSTORE")
+    val keyStorePassword = System.getenv("MAEKEL_ANDROID_STORE_PASSWORD")
+    val releaseAlias = System.getenv("MAEKEL_ANDROID_KEY_ALIAS")
+    val releasePassword = System.getenv("MAEKEL_ANDROID_KEY_PASSWORD")
+    val hasReleaseSigning = listOf(keyPath, keyStorePassword, releaseAlias, releasePassword).all { !it.isNullOrBlank() }
+    if (hasReleaseSigning) {
+        signingConfigs.create("maekelRelease") {
+            storeFile = file(requireNotNull(keyPath))
+            storePassword = keyStorePassword
+            keyAlias = releaseAlias
+            keyPassword = releasePassword
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (System.getenv("MAEKEL_ENV") == "production" && !hasReleaseSigning) {
+                throw GradleException("Production Android builds require the Maekel release signing credentials")
+            }
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "maekelRelease" else "debug")
         }
     }
 }

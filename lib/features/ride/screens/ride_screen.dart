@@ -1,4 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_exception.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,12 +76,14 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       final point = await getDeviceLatLng();
       if (!mounted) return;
       if (!isInRideServiceArea(point)) {
+        // Emulator default GPS is Mountain View (37.42, -122.08). Never pin
+        // that as pickup or the map jumps out of Addis.
         setState(() {
-          _myLocation = point;
-          _pickupPoint = point;
+          _myLocation = null;
+          _pickupPoint = null;
           _pickupId = null;
-          _usingGpsPickup = true;
-          _pickingPickup = false;
+          _usingGpsPickup = false;
+          _pickingPickup = true;
           _quote = null;
           _didAutoLocate = true;
           _locationNote = AppLocalizations.of(context)!.rideOutsideServiceArea;
@@ -122,15 +127,6 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     setState(() {
       if (!isInRideServiceArea(point)) {
         _quote = null;
-        if (_pickingPickup || _pickupPoint == null) {
-          _pickupPoint = point;
-          _pickupId = null;
-          _usingGpsPickup = false;
-          _pickingPickup = false;
-        } else {
-          _dropoffPoint = point;
-          _dropoffId = null;
-        }
         _locationNote = AppLocalizations.of(context)!.rideOutsideNote;
         return;
       }
@@ -158,7 +154,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           // Prefer a different hub ID when pin is far from pickup but same nearest.
           if (_dropoffId == _pickupId &&
               _pickupPoint != null &&
-              const Distance().as(LengthUnit.Meter, _pickupPoint!, point) > 80) {
+              const Distance().as(LengthUnit.Meter, _pickupPoint!, point) >
+                  80) {
             final others = places.where((p) => p.id != _pickupId).toList();
             if (others.isNotEmpty) {
               _dropoffId = nearestPlace(point, others).id;
@@ -200,15 +197,15 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             active != null
                 ? l10n.rideMapActiveTrip
                 : _pickingPickup
-                    ? l10n.rideMapPickPickup
-                    : l10n.rideMapPickDropoff,
+                ? l10n.rideMapPickPickup
+                : l10n.rideMapPickDropoff,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: active != null
-                      ? MaekelColors.muted
-                      : _pickingPickup
-                          ? MaekelColors.signal
-                          : MaekelColors.amber,
-                ),
+              color: active != null
+                  ? MaekelColors.muted
+                  : _pickingPickup
+                  ? MaekelColors.signal
+                  : MaekelColors.amber,
+            ),
           ),
           if (active != null) ...[
             const SizedBox(height: 14),
@@ -240,6 +237,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           ],
           const SizedBox(height: 14),
           RideMap(
+            routePoints: _quote?.routePoints ?? const [],
             pickupPoint: _pickupPoint,
             dropoffPoint: _dropoffPoint,
             myLocation: _myLocation,
@@ -255,9 +253,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           if (_locationNote != null) ...[
             Text(
               _locationNote!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: MaekelColors.amber,
-                  ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: MaekelColors.amber),
             ),
             const SizedBox(height: 8),
           ],
@@ -290,8 +287,9 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             enabled: active == null,
             style: const TextStyle(color: MaekelColors.ink),
             decoration: InputDecoration(
-              labelText:
-                  _pickingPickup ? l10n.rideSetPickup : l10n.rideSetDropoff,
+              labelText: _pickingPickup
+                  ? l10n.rideSetPickup
+                  : l10n.rideSetDropoff,
               hintText: l10n.rideSearchHint,
               prefixIcon: const Icon(Icons.search_rounded),
             ),
@@ -347,7 +345,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton(
-                  onPressed: _quoting ||
+                  onPressed:
+                      _quoting ||
                           _pickupId == null ||
                           _dropoffId == null ||
                           active != null
@@ -372,17 +371,17 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    localizedVehicleClass(l10n, _quote!.vehicleClass)
-                        .toUpperCase(),
+                    localizedVehicleClass(
+                      l10n,
+                      _quote!.vehicleClass,
+                    ).toUpperCase(),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     l10n.rideFareEtb(_quote!.totalEtb),
-                    style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                          color: MaekelColors.signal,
-                          fontSize: 40,
-                        ),
+                    style: Theme.of(context).textTheme.displayMedium
+                        ?.copyWith(color: MaekelColors.signal, fontSize: 40),
                   ),
                   Text(
                     _quote!.distanceKm == null
@@ -428,7 +427,9 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     }
     setState(() => _quoting = true);
     try {
-      final quote = await ref.read(rideRepositoryProvider).getQuote(
+      final quote = await ref
+          .read(rideRepositoryProvider)
+          .getQuote(
             pickupId: _pickupId!,
             dropoffId: _dropoffId!,
             pickupLat: _pickupPoint!.latitude,
@@ -439,9 +440,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       if (mounted) setState(() => _quote = quote);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _quoting = false);
@@ -470,17 +470,32 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     final userId = ref.read(rideUserIdProvider);
     final quote = _quote;
     if (userId == null || quote == null) return;
+    if (quote.expiresAt?.isBefore(DateTime.now()) == true) {
+      setState(() => _quote = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.rideQuoteExpired)),
+      );
+      return;
+    }
     setState(() => _requesting = true);
     try {
-      final trip = await ref.read(rideRepositoryProvider).requestTrip(
-            passengerId: userId,
-            quote: quote,
-          );
+      final trip = await ref
+          .read(rideRepositoryProvider)
+          .requestTrip(passengerId: userId, quote: quote);
       if (mounted) context.go('${AppRoutes.rideTrips}/${trip.id}');
     } catch (e) {
       if (mounted) {
+        if (e is ApiException && e.code == 'quote_expired') {
+          setState(() => _quote = null);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
+          SnackBar(
+            content: Text(
+              e is ApiException && e.code == 'quote_expired'
+                  ? AppLocalizations.of(context)!.rideQuoteExpired
+                  : '$e',
+            ),
+          ),
         );
       }
     } finally {
@@ -507,18 +522,16 @@ class _CoordRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: accent,
-                fontSize: 11,
-              ),
+          style: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(color: accent, fontSize: 11),
         ),
         const SizedBox(height: 4),
         Text(
           value,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-                letterSpacing: 0.4,
-              ),
+            fontFeatures: const [FontFeature.tabularFigures()],
+            letterSpacing: 0.4,
+          ),
         ),
       ],
     );

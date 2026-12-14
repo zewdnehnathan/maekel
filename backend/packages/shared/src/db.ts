@@ -12,10 +12,11 @@ export function createPool(connectionString: string): Db {
   return new Pool({
     connectionString,
     max: Number.isFinite(max) && max > 0 ? max : 2,
+    connectionTimeoutMillis: 5000,
     ssl: postgresSslEnabled()
       ? {
           // Neon / managed Postgres terminate TLS at the proxy.
-          rejectUnauthorized: false,
+          rejectUnauthorized: process.env.MAEKEL_ENV === 'production',
         }
       : undefined,
   });

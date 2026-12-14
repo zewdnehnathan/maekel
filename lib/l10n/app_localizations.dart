@@ -112,6 +112,192 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @rideReofferTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Reoffer this ride'**
+  String get rideReofferTrip;
+
+  /// No description provided for @rideNoSafetyReports.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending safety reports'**
+  String get rideNoSafetyReports;
+
+  /// No description provided for @rideWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'Warn'**
+  String get rideWarn;
+
+  /// No description provided for @rideDismissReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss report'**
+  String get rideDismissReport;
+
+  /// No description provided for @rideSecureChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip chat'**
+  String get rideSecureChat;
+
+  /// No description provided for @rideWriteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message'**
+  String get rideWriteMessage;
+
+  /// No description provided for @rideSendMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Send message'**
+  String get rideSendMessage;
+
+  /// No description provided for @rideSafetyReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a safety issue'**
+  String get rideSafetyReport;
+
+  /// No description provided for @rideUrgentReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as urgent for Ride support'**
+  String get rideUrgentReport;
+
+  /// No description provided for @rideSafetyEmergency.
+  ///
+  /// In en, this message translates to:
+  /// **'For immediate danger, contact local emergency services.'**
+  String get rideSafetyEmergency;
+
+  /// No description provided for @rideReportReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Report sent to Ride support'**
+  String get rideReportReceived;
+
+  /// No description provided for @rideGpsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Live driver location is unavailable'**
+  String get rideGpsUnavailable;
+
+  /// No description provided for @rideDriverProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver and vehicle details'**
+  String get rideDriverProfileTitle;
+
+  /// No description provided for @rideDriverName.
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
+  String get rideDriverName;
+
+  /// No description provided for @rideVehiclePlate.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle plate'**
+  String get rideVehiclePlate;
+
+  /// No description provided for @rideVehicleModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle make and model'**
+  String get rideVehicleModel;
+
+  /// No description provided for @rideVehicleColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle color'**
+  String get rideVehicleColor;
+
+  /// No description provided for @rideVerificationCase.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification case reference'**
+  String get rideVerificationCase;
+
+  /// No description provided for @rideVerificationChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'I verified identity, licence, vehicle, insurance, background check, and training.'**
+  String get rideVerificationChecks;
+
+  /// No description provided for @rideVerificationExpiry.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose verification expiry'**
+  String get rideVerificationExpiry;
+
+  /// No description provided for @rideOpsReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason for this decision'**
+  String get rideOpsReason;
+
+  /// No description provided for @rideCashReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash received'**
+  String get rideCashReceived;
+
+  /// No description provided for @rideTripPickupPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup pin'**
+  String get rideTripPickupPin;
+
+  /// No description provided for @rideTripDropoffPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop-off pin'**
+  String get rideTripDropoffPin;
+
+  /// No description provided for @rideLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older trips'**
+  String get rideLoadOlder;
+
+  /// No description provided for @rideUnsafeDriving.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsafe driving'**
+  String get rideUnsafeDriving;
+
+  /// No description provided for @rideHarassment.
+  ///
+  /// In en, this message translates to:
+  /// **'Harassment'**
+  String get rideHarassment;
+
+  /// No description provided for @rideRudeBehavior.
+  ///
+  /// In en, this message translates to:
+  /// **'Rude behavior'**
+  String get rideRudeBehavior;
+
+  /// No description provided for @rideVehicleIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle issue'**
+  String get rideVehicleIssue;
+
+  /// No description provided for @rideOtherSafetyIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Other issue'**
+  String get rideOtherSafetyIssue;
+
+  /// No description provided for @rideQuoteExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The fare quote expired. Request a new quote.'**
+  String get rideQuoteExpired;
+
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
@@ -703,7 +889,7 @@ abstract class AppLocalizations {
   /// No description provided for @rideOutsideServiceArea.
   ///
   /// In en, this message translates to:
-  /// **'Pickup or drop-off is outside the Addis Ababa service area.'**
+  /// **'Your GPS is outside Addis Ababa. Tap the map or search to set pickup.'**
   String get rideOutsideServiceArea;
 
   /// No description provided for @rideNoTripsYet.

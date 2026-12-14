@@ -58,9 +58,8 @@ class RideShell extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         title.toUpperCase(),
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              letterSpacing: 1.1,
-                            ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(letterSpacing: 1.1),
                       ),
                     ),
                     if (isOps)

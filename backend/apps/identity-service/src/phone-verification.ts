@@ -1,0 +1,95 @@
+import { AppError, type Db } from '@maekel/shared';
+
+const mode = process.env.AUTH_OTP_MODE ?? 'disabled';
+const mockCode = process.env.MOCK_OTP_CODE;
+const verifyService = process.env.TWILIO_VERIFY_SERVICE_SID;
+const account = process.env.TWILIO_ACCOUNT_SID;
+const authToken = process.env.TWILIO_AUTH_TOKEN;
+
+export function validateVerificationConfig() {
+  const production = process.env.MAEKEL_ENV === 'production';
+  if (production && (mode !== 'twilio' || !process.env.JWT_SECRET ||
+      process.env.JWT_SECRET === 'maekel-dev-secret-change-me')) {
+    throw new Error('Production requires Twilio Verify and a production JWT secret');
+  }
+  if (mode === 'twilio' && (!/^VA[\da-f]{32}$/i.test(verifyService ?? '') || !account || !authToken)) {
+    throw new Error('Twilio Verify requires service and account credentials');
+  }
+  if (mode === 'mock' && !/^\d{6}$/.test(mockCode ?? '')) {
+    throw new Error('Mock sign-in requires an explicit six-digit QA code');
+  }
+  if (!['twilio', 'mock', 'disabled'].includes(mode)) throw new Error('Unknown AUTH_OTP_MODE');
+}
+
+export const verificationMigration = `CREATE TABLE IF NOT EXISTS otp_limits (
+  scope TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  window_start TIMESTAMPTZ NOT NULL,
+  attempts INT NOT NULL,
+  PRIMARY KEY (scope, subject, window_start)
+)`;
+
+async function limit(pool: Db, scope: string, phone: string, address: string, attempts: number) {
+  const result = await pool.query(
+    `INSERT INTO otp_limits (scope, subject, window_start, attempts)
+     SELECT $1, subject, date_bin(INTERVAL '10 minutes', NOW(), TIMESTAMPTZ '2000-01-01'), 1
+     FROM unnest(ARRAY[$2::text, $3::text]) AS subject WHERE subject IS NOT NULL
+     ON CONFLICT (scope, subject, window_start) DO UPDATE SET attempts = otp_limits.attempts + 1
+     RETURNING subject, attempts`,
+    [scope, `phone:${phone}`, /^(?:127\.|::1$|::ffff:127\.)/.test(address) ? null : `address:${address}`],
+  );
+  if (result.rows.some(row => row.attempts > (row.subject.startsWith('phone:') ? attempts : attempts * 6))) {
+    throw new AppError('Too many verification attempts. Try again later.', 429, 'otp_rate_limited');
+  }
+}
+
+async function provider(path: string, fields: Record<string, string>) {
+  try {
+    const response = await fetch(`https://verify.twilio.com/v2/Services/${verifyService}/${path}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${account}:${authToken}`).toString('base64')}`,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(fields),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status === 429) throw new AppError('Try again later', 429, 'otp_rate_limited');
+    if (path === 'VerificationCheck' && [400, 404].includes(response.status)) return 'rejected';
+    if (!response.ok) throw new Error('Verification provider error');
+    return ((await response.json()) as { status: string }).status;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError('Phone verification is temporarily unavailable', 503, 'otp_unavailable');
+  }
+}
+
+export async function requestPhoneCode(pool: Db, phone: string, address: string) {
+  if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
+  await limit(pool, 'send', phone, address, 5);
+  if (mode === 'twilio') {
+    if (await provider('Verifications', { To: phone, Channel: 'sms' }) !== 'pending') {
+      throw new AppError('Could not send a verification code', 503, 'otp_unavailable');
+    }
+    return;
+  }
+  await pool.query(
+    `INSERT INTO otp_challenges (id, phone_e164, code, expires_at)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')`,
+    [crypto.randomUUID(), phone, mockCode],
+  );
+}
+
+export async function verifyPhoneCode(pool: Db, phone: string, code: string, address: string) {
+  if (mode === 'disabled') throw new AppError('Phone verification is not configured', 503, 'otp_unavailable');
+  await limit(pool, 'check', phone, address, 10);
+  if (mode === 'twilio') return await provider('VerificationCheck', { To: phone, Code: code }) === 'approved';
+  const result = await pool.query(
+    `UPDATE otp_challenges SET consumed_at = NOW()
+     WHERE id = (SELECT id FROM otp_challenges WHERE phone_e164 = $1
+                 ORDER BY created_at DESC, id DESC LIMIT 1)
+       AND code = $2 AND consumed_at IS NULL AND expires_at > NOW()`,
+    [phone, code],
+  );
+  return result.rowCount === 1;
+}

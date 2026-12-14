@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/ride_shell.dart';
+import '../components/ride_map.dart';
 import '../models/ride_models.dart';
 import '../services/api_ride_repository.dart';
 import '../providers/ride_providers.dart';
@@ -23,11 +27,222 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
   List<RideMisconductReport> _reports = const [];
   bool _loading = true;
   String? _error;
+  Timer? _safetyPoll;
+  bool _checkingReports = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _safetyPoll = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshReports(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _safetyPoll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshReports() async {
+    final repo = ref.read(rideRepositoryProvider);
+    if (!mounted || repo is! ApiRideRepository || _checkingReports || _loading)
+      return;
+    _checkingReports = true;
+    try {
+      final reports = await repo.getOpsMisconductReports();
+      if (mounted) setState(() => _reports = reports);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      _checkingReports = false;
+    }
+  }
+
+  Future<String?> _reason() async {
+    final l10n = AppLocalizations.of(context)!;
+    var note = '';
+    final form = GlobalKey<FormState>();
+    return showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.rideOpsReason),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            maxLength: 200,
+            autofocus: true,
+            validator: (value) =>
+                (value ?? '').trim().length < 3 ? l10n.rideOpsReason : null,
+            onChanged: (value) => note = value.trim(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialog, note);
+            },
+            child: Text(l10n.submit),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showTimeline(String tripId, ApiRideRepository repo) async {
+    try {
+      final result = await repo.getOpsTimeline(tripId);
+      if (!mounted) return;
+      final fixes = (result['locationPoints'] as List)
+          .cast<Map<String, dynamic>>();
+      final events = (result['events'] as List).cast<Map<String, dynamic>>();
+      final points = fixes.reversed
+          .map(
+            (fix) => LatLng(
+              (fix['lat'] as num).toDouble(),
+              (fix['lng'] as num).toDouble(),
+            ),
+          )
+          .toList();
+      final l10n = AppLocalizations.of(context)!;
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(l10n.details),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (points.isNotEmpty)
+                SizedBox(
+                  width: 420,
+                  child: RideMap(
+                    pickupPoint: points.first,
+                    dropoffPoint: points.last,
+                    routePoints: points,
+                    height: 200,
+                    interactive: false,
+                  ),
+                ),
+              for (final event in events)
+                ListTile(
+                  title: Text('${event['action']}'),
+                  subtitle: Text('${event['created_at']}'),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.back),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _verifyDriver(RideDriver driver, ApiRideRepository repo) async {
+    try {
+      if (driver.isApproved) {
+        final note = await _reason();
+        if (note != null && mounted)
+          await repo.setDriverApproved(
+            driverId: driver.id,
+            approved: false,
+            reference: note,
+          );
+      } else {
+        final l10n = AppLocalizations.of(context)!;
+        var reference = '';
+        var checks = false;
+        DateTime? expires;
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(
+            builder: (context, setLocal) => AlertDialog(
+              scrollable: true,
+              title: Text(l10n.rideApprove),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${driver.name} · ${driver.plate} · ${driver.carModel} · ${driver.vehicleColor ?? ''}',
+                  ),
+                  TextField(
+                    maxLength: 100,
+                    onChanged: (value) =>
+                        setLocal(() => reference = value.trim()),
+                    decoration: InputDecoration(
+                      labelText: l10n.rideVerificationCase,
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: checks,
+                    onChanged: (value) =>
+                        setLocal(() => checks = value ?? false),
+                    title: Text(l10n.rideVerificationChecks),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final day = await showDatePicker(
+                        context: context,
+                        firstDate: now.add(const Duration(days: 1)),
+                        lastDate: DateTime(now.year + 5),
+                      );
+                      if (day != null && context.mounted)
+                        setLocal(() => expires = day);
+                    },
+                    child: Text(
+                      expires == null
+                          ? l10n.rideVerificationExpiry
+                          : MaterialLocalizations.of(context)
+                                .formatShortDate(expires!),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: checks && reference.length >= 3 && expires != null
+                      ? () => Navigator.pop(dialog, true)
+                      : null,
+                  child: Text(l10n.rideApprove),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (accepted == true && mounted)
+          await repo.setDriverApproved(
+            driverId: driver.id,
+            approved: true,
+            reference: reference,
+            expiresAt: expires,
+            profileRevision: driver.profileRevision,
+          );
+      }
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   Future<void> _load() async {
@@ -68,18 +283,17 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
   Future<void> _reviewReport(String id, String action) async {
     final repo = ref.read(rideRepositoryProvider);
     if (repo is! ApiRideRepository) return;
+    final note = await _reason();
+    if (note == null || !mounted) return;
     try {
-      await repo.reviewMisconductReport(id, action: action);
+      await repo.reviewMisconductReport(id, action: action, note: note);
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Report $action')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Report $action')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -92,13 +306,13 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
       if (!mounted) return;
       setState(() => _config = saved);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.rideFareConfigSaved)),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.rideFareConfigSaved),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -106,6 +320,7 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
   Widget build(BuildContext context) {
     final config = _config;
     final l10n = AppLocalizations.of(context)!;
+    final repo = ref.watch(rideRepositoryProvider);
 
     return RideShell(
       title: l10n.rideOpsTitle,
@@ -116,19 +331,14 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
                 if (_error != null)
-                  GlassPanel(
-                    accent: MaekelColors.danger,
-                    child: Text(_error!),
-                  ),
+                  GlassPanel(accent: MaekelColors.danger, child: Text(_error!)),
                 Text(
-                  'SAFETY REPORTS (${_reports.length})',
+                  '${l10n.rideSafetyReport} (${_reports.length})',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),
                 if (_reports.isEmpty)
-                  const GlassPanel(
-                    child: Text('No pending safety / misconduct reports.'),
-                  ),
+                  GlassPanel(child: Text(l10n.rideNoSafetyReports)),
                 for (final report in _reports) ...[
                   GlassPanel(
                     accent: MaekelColors.danger,
@@ -139,6 +349,11 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                           '${report.reason} · trip ${report.tripId.substring(0, 8)}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
+                        if (report.priority == 'urgent')
+                          Text(
+                            l10n.rideUrgentReport,
+                            style: const TextStyle(color: MaekelColors.coral),
+                          ),
                         Text(
                           '${report.reporterRole} → accused ${report.accusedUserId.substring(0, 8)}',
                           style: Theme.of(context).textTheme.bodySmall,
@@ -149,9 +364,15 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                         Wrap(
                           spacing: 8,
                           children: [
+                            if (repo is ApiRideRepository)
+                              TextButton(
+                                onPressed: () =>
+                                    _showTimeline(report.tripId, repo),
+                                child: Text(l10n.details),
+                              ),
                             FilledButton(
                               onPressed: () => _reviewReport(report.id, 'warn'),
-                              child: const Text('Warn'),
+                              child: Text(l10n.rideWarn),
                             ),
                             FilledButton(
                               style: FilledButton.styleFrom(
@@ -159,12 +380,12 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                               ),
                               onPressed: () =>
                                   _reviewReport(report.id, 'suspend'),
-                              child: const Text('Suspend'),
+                              child: Text(l10n.rideSuspend),
                             ),
                             OutlinedButton(
                               onPressed: () =>
                                   _reviewReport(report.id, 'ignore'),
-                              child: const Text('Ignore'),
+                              child: Text(l10n.rideDismissReport),
                             ),
                           ],
                         ),
@@ -243,7 +464,9 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                         const SizedBox(height: 8),
                         FilledButton(
                           onPressed: _saveConfig,
-                          child: Text(AppLocalizations.of(context)!.rideSaveFareParams),
+                          child: Text(
+                            AppLocalizations.of(context)!.rideSaveFareParams,
+                          ),
                         ),
                       ],
                     ),
@@ -279,13 +502,11 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                           onPressed: () async {
                             final repo = ref.read(rideRepositoryProvider);
                             if (repo is! ApiRideRepository) return;
-                            await repo.setDriverApproved(
-                              driverId: d.id,
-                              approved: !d.isApproved,
-                            );
-                            await _load();
+                            await _verifyDriver(d, repo);
                           },
-                          child: Text(d.isApproved ? l10n.rideSuspend : l10n.rideApprove),
+                          child: Text(
+                            d.isApproved ? l10n.rideSuspend : l10n.rideApprove,
+                          ),
                         ),
                       ],
                     ),
@@ -312,21 +533,51 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                             '${trip.status.localized(AppLocalizations.of(context)!)} · ${trip.fareEtb} ETB',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          Text(
-                            '${trip.pickupId} → ${trip.dropoffId}',
-                          ),
+                          Text('${trip.pickupId} → ${trip.dropoffId}'),
                           TextButton(
                             onPressed: () async {
                               final repo = ref.read(rideRepositoryProvider);
                               if (repo is! ApiRideRepository) return;
-                              await repo.opsCancelTrip(
-                                trip.id,
-                                note: l10n.rideCancelledByOps,
-                              );
-                              await _load();
+                              final note = await _reason();
+                              if (note == null || !mounted) return;
+                              try {
+                                await repo.opsCancelTrip(trip.id, note: note);
+                                if (mounted) await _load();
+                              } catch (error) {
+                                if (mounted)
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                        SnackBar(content: Text('$error')),
+                                      );
+                              }
                             },
-                            child: Text(AppLocalizations.of(context)!.rideForceCancel),
+                            child: Text(
+                              AppLocalizations.of(context)!.rideForceCancel,
+                            ),
                           ),
+                          if (repo is ApiRideRepository &&
+                              [
+                                TripStatus.assigned,
+                                TripStatus.arriving,
+                                TripStatus.arrived,
+                              ].contains(trip.status))
+                            TextButton(
+                              onPressed: () async {
+                                final note = await _reason();
+                                if (!mounted || note == null) return;
+                                try {
+                                  await repo.opsReofferTrip(trip.id, note);
+                                  if (mounted) await _load();
+                                } catch (error) {
+                                  if (mounted)
+                                    ScaffoldMessenger.of(this.context)
+                                        .showSnackBar(
+                                          SnackBar(content: Text('$error')),
+                                        );
+                                }
+                              },
+                              child: Text(l10n.rideReofferTrip),
+                            ),
                         ],
                       ),
                     ),
@@ -337,11 +588,7 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
     );
   }
 
-  Widget _numField(
-    String label,
-    double value,
-    ValueChanged<double> onChanged,
-  ) {
+  Widget _numField(String label, double value, ValueChanged<double> onChanged) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextFormField(

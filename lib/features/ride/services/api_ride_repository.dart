@@ -1,6 +1,12 @@
 import 'dart:async';
 
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'driver_position.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/ride_models.dart';
 import 'ride_repository.dart';
 
@@ -9,7 +15,7 @@ class ApiRideRepository implements RideRepository {
   ApiRideRepository(this._client) {
     _seedLocalCatalog();
     unawaited(refreshCatalog());
-    _poll = Timer.periodic(const Duration(seconds: 2), (_) {
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       unawaited(_pollActive());
     });
   }
@@ -22,160 +28,254 @@ class ApiRideRepository implements RideRepository {
   final List<RideDriver> _drivers = [];
   final List<RideTrip> _trips = [];
   DriverSession? _driverSession;
-  bool _authed = false;
+  String? _userId;
+  int _generation = 0;
+  bool _polling = false;
+  bool _publishing = false;
+  bool _trackRequested = false;
+  bool _driverMode = false;
+  DateTime? _nextIdlePoll;
+  DateTime? _lastFixSent;
+  StreamSubscription<Position>? _tracking;
+  List<RideTrip> _offers = const [];
+  Map<String, String>? _historyCursor;
+  bool _historyLoaded = false;
+  bool _loadingHistory = false;
+  bool get hasMoreHistory => _historyLoaded && _historyCursor != null;
 
   void dispose() {
     _poll?.cancel();
+    clearAuthed();
     _controller.close();
   }
 
-  void _notify() => _controller.add(null);
+  void _notify() {
+    if (!_controller.isClosed) _controller.add(null);
+  }
+
+  void clearAuthed() {
+    _generation++;
+    _userId = null;
+    _driverMode = false;
+    _trackRequested = false;
+    _stopTracking();
+    _driverSession = null;
+    _nextIdlePoll = null;
+    _offers = const [];
+    _historyCursor = null;
+    _historyLoaded = false;
+    _loadingHistory = false;
+    _drivers.clear();
+    _trips.clear();
+    _notify();
+  }
 
   Future<void> refreshCatalog() async {
     try {
-      final placesRaw = await _client.get('/v1/ride/places');
+      final raw = await _client.get('/v1/ride/places') as Map<String, dynamic>;
       _places
         ..clear()
         ..addAll(
-          ((placesRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parsePlace),
+          (raw['items'] as List).cast<Map<String, dynamic>>().map(_parsePlace),
         );
-      for (final id in ['drv-1', 'drv-2']) {
-        try {
-          final raw = await _client.get('/v1/ride/drivers/$id')
-              as Map<String, dynamic>;
-          final driver = _parseDriver(raw);
-          final idx = _drivers.indexWhere((d) => d.id == driver.id);
-          if (idx >= 0) {
-            _drivers[idx] = driver;
-          } else {
-            _drivers.add(driver);
-          }
-        } catch (_) {}
-      }
       _notify();
     } catch (_) {}
   }
 
   Future<void> refreshAuthed(String userId) async {
-    _authed = true;
+    if (_userId != userId) {
+      clearAuthed();
+      _userId = userId;
+    }
+    await _pollActive(force: true);
+  }
+
+  Future<void> loadHistory({bool more = false}) async {
+    if (_userId == null || _loadingHistory || (more && _historyCursor == null))
+      return;
+    _loadingHistory = true;
+    final generation = _generation;
     try {
-      final history = await _client.get('/v1/ride/trips', auth: true);
-      _trips
-        ..clear()
-        ..addAll(
-          ((history as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseTrip),
-        );
-      for (final t in List.of(_trips)) {
-        await _ensureDriverCached(t.driverId);
+      final raw = await _client.get(
+        '/v1/ride/trips',
+        auth: true,
+        query: more ? _historyCursor : null,
+      ) as Map<String, dynamic>;
+      if (_generation != generation) return;
+      for (final value in (raw['items'] as List).cast<Map<String, dynamic>>()) {
+        _upsertTrip(_parseTrip(value), notify: false);
       }
-      final active = await _client.get('/v1/ride/trips/active', auth: true);
-      if (active is Map<String, dynamic>) {
-        final trip = _parseTrip(active);
-        _upsertTrip(trip);
-        await _ensureDriverCached(trip.driverId);
-      }
-      final me = await _client.get('/v1/ride/driver/me', auth: true)
-          as Map<String, dynamic>;
-      _driverSession = DriverSession(
-        driverId: me['id'] as String,
-        isOnline: me['isOnline'] as bool? ?? false,
-        isApproved: me['isApproved'] as bool? ?? true,
+      _historyLoaded = true;
+      final cursor = raw['next'] as Map<String, dynamic>?;
+      _historyCursor = cursor?.map(
+        (key, value) => MapEntry(key, value.toString()),
       );
-      final driver = _parseDriver(me);
-      final idx = _drivers.indexWhere((d) => d.id == driver.id);
-      if (idx >= 0) {
-        _drivers[idx] = driver;
-      } else {
-        _drivers.add(driver);
-      }
-      try {
-        final offers = await _client.get('/v1/ride/driver/offers', auth: true);
-        for (final raw in ((offers as Map)['items'] as List)
-            .cast<Map<String, dynamic>>()) {
-          _upsertTrip(_parseTrip(raw), notify: false);
-        }
-        final driverActive =
-            await _client.get('/v1/ride/driver/active', auth: true);
-        if (driverActive is Map<String, dynamic>) {
-          _upsertTrip(_parseTrip(driverActive), notify: false);
-        }
-      } catch (_) {}
       _notify();
-    } catch (_) {}
+    } finally {
+      if (_generation == generation) _loadingHistory = false;
+    }
   }
 
-  Future<void> _pollActive() async {
-    if (!_authed) return;
+  Future<RideTrip?> loadTrip(String id) async {
+    final generation = _generation;
+    final raw = await _client.get(
+      '/v1/ride/trips/$id',
+      auth: true,
+    ) as Map<String, dynamic>;
+    if (_generation != generation) return null;
+    final trip = _upsertTrip(_parseTrip(raw));
+    if (trip.passengerId == _userId)
+      await _loadDriver(trip.driverId, generation);
+    return trip;
+  }
+
+  Future<void> enableDriverMode() async {
+    _driverMode = true;
+    await _pollActive(force: true);
+  }
+
+  Future<List<RideTrip>> loadDriverHistory() async {
+    final raw = await _client.get(
+      '/v1/ride/driver/history',
+      auth: true,
+    ) as Map<String, dynamic>;
+    return (raw['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(_parseTrip)
+        .toList();
+  }
+
+  void leaveDriverMode() {
+    _driverMode = false;
+  }
+
+  Future<void> _pollActive({bool force = false}) async {
+    final userId = _userId;
+    if (_polling || userId == null) return;
+    final previous = getActiveTripForPassenger(userId);
+    if (!force &&
+        previous == null &&
+        !_driverMode &&
+        !_trackRequested &&
+        (_nextIdlePoll?.isAfter(DateTime.now()) ?? false))
+      return;
+    _nextIdlePoll = DateTime.now().add(const Duration(seconds: 30));
+    _polling = true;
+    final generation = _generation;
     try {
       final active = await _client.get('/v1/ride/trips/active', auth: true);
+      if (_generation != generation) return;
       if (active is Map<String, dynamic>) {
-        final trip = _parseTrip(active);
-        _upsertTrip(trip, notify: false);
-        // Refresh live GPS for the assigned driver.
-        if (trip.driverId != null) {
+        final trip = _upsertTrip(_parseTrip(active), notify: false);
+        await _loadDriver(trip.driverId, generation);
+      } else if (previous != null) {
+        await loadTrip(previous.id);
+      }
+      if (_generation != generation) return;
+      if (_driverMode || _trackRequested) {
+        final raw = await _client.get(
+          '/v1/ride/driver/me',
+          auth: true,
+        ) as Map<String, dynamic>;
+        if (_generation != generation) return;
+        _cacheOwnDriver(raw);
+        final active = await _client.get('/v1/ride/driver/active', auth: true);
+        if (_generation != generation) return;
+        final prior = getActiveTripForDriver(raw['id'] as String);
+        if (active is Map<String, dynamic>) {
+          _upsertTrip(_parseTrip(active), notify: false);
+        } else if (prior != null) {
           try {
-            final raw = await _client.get('/v1/ride/drivers/${trip.driverId}')
-                as Map<String, dynamic>;
-            final driver = _parseDriver(raw);
-            final idx = _drivers.indexWhere((d) => d.id == driver.id);
-            if (idx >= 0) {
-              _drivers[idx] = driver;
-            } else {
-              _drivers.add(driver);
-            }
-          } catch (_) {}
+            await loadTrip(prior.id);
+          } on ApiException catch (error) {
+            if (error.statusCode != 404) rethrow;
+            if (_generation == generation)
+              _trips.removeWhere((trip) => trip.id == prior.id);
+          }
         }
+        if (_generation != generation) return;
+        final offers = _driverMode && _driverSession?.isOnline == true
+            ? await _client.get('/v1/ride/driver/offers', auth: true)
+                  as Map<String, dynamic>
+            : null;
+        if (_generation != generation) return;
+        _offers = ((offers?['items'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(_parseTrip)
+            .toList();
       }
-
-      final history = await _client.get('/v1/ride/trips', auth: true);
-      final list = ((history as Map)['items'] as List)
-          .cast<Map<String, dynamic>>()
-          .map(_parseTrip)
-          .toList();
-      for (final t in list) {
-        _upsertTrip(t, notify: false);
-      }
-
-      // Keep Drive offers/active fresh for two-phone / role-switch flows.
-      if (_driverSession != null) {
-        try {
-          final offers = await _client.get(
-            '/v1/ride/driver/offers',
-            auth: true,
-          );
-          for (final raw in ((offers as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()) {
-            _upsertTrip(_parseTrip(raw), notify: false);
-          }
-          final driverActive =
-              await _client.get('/v1/ride/driver/active', auth: true);
-          if (driverActive is Map<String, dynamic>) {
-            _upsertTrip(_parseTrip(driverActive), notify: false);
-          }
-        } catch (_) {}
-      }
-
       _notify();
-    } catch (_) {}
+    } catch (_) {
+      if (_generation == generation && previous?.driverId != null) {
+        _drivers.removeWhere((driver) => driver.id == previous!.driverId);
+        _notify();
+      }
+    } finally {
+      _polling = false;
+    }
   }
 
-  Future<void> _ensureDriverCached(String? driverId) async {
-    if (driverId == null || getDriver(driverId) != null) return;
+  Future<void> _loadDriver(String? id, int generation) async {
+    if (id == null) return;
     try {
-      final raw =
-          await _client.get('/v1/ride/drivers/$driverId') as Map<String, dynamic>;
-      final driver = _parseDriver(raw);
-      final idx = _drivers.indexWhere((d) => d.id == driver.id);
-      if (idx >= 0) {
-        _drivers[idx] = driver;
-      } else {
-        _drivers.add(driver);
-      }
-    } catch (_) {}
+      final raw = await _client.get(
+        '/v1/ride/drivers/$id',
+        auth: true,
+      ) as Map<String, dynamic>;
+      if (_generation != generation) return;
+      _drivers.removeWhere((driver) => driver.id == id);
+      _drivers.add(_parseDriver(raw));
+    } catch (_) {
+      if (_generation == generation)
+        _drivers.removeWhere((driver) => driver.id == id);
+    }
+    _notify();
+  }
+
+  void _cacheOwnDriver(Map<String, dynamic> raw) {
+    final driver = _parseDriver(raw);
+    _driverSession = DriverSession(
+      driverId: driver.id,
+      isOnline: driver.isOnline,
+      isApproved: driver.isApproved,
+    );
+    _drivers.removeWhere((item) => item.id == driver.id);
+    _drivers.add(driver);
+    if (!driver.isApproved || raw['onlineRequested'] != true) {
+      _trackRequested = false;
+      _stopTracking();
+    }
+  }
+
+  void _stopTracking() {
+    final stream = _tracking;
+    _tracking = null;
+    _lastFixSent = null;
+    if (stream != null) unawaited(stream.cancel());
+  }
+
+  void _startTracking() {
+    _tracking ??= driverPositions().listen(
+      (position) async {
+        if (_publishing ||
+            !_trackRequested ||
+            (_lastFixSent != null &&
+                DateTime.now().difference(_lastFixSent!) <
+                    const Duration(seconds: 4)))
+          return;
+        _publishing = true;
+        try {
+          await _postDriverLocation(position);
+          _lastFixSent = DateTime.now();
+        } catch (_) {
+          // The server expires availability and live tracking when fixes stop arriving.
+        } finally {
+          _publishing = false;
+        }
+      },
+      onError: (Object _) => _stopTracking(),
+      onDone: _stopTracking,
+    );
   }
 
   @override
@@ -230,6 +330,8 @@ class ApiRideRepository implements RideRepository {
       totalEtb: (raw['totalEtb'] as num).toInt(),
       etaMinutes: (raw['etaMinutes'] as num).toInt(),
       createdAt: DateTime.now(),
+      expiresAt: DateTime.tryParse('${raw['expiresAt']}'),
+      routePoints: _parseRoute(raw['routePoints']),
       distanceKm: (raw['distanceKm'] as num?)?.toDouble(),
       baseEtb: (breakdown?['baseEtb'] as num?)?.toInt(),
       perKmEtb: (breakdown?['perKmEtb'] as num?)?.toDouble(),
@@ -304,43 +406,33 @@ class ApiRideRepository implements RideRepository {
         DriverSession(
           driverId: 'drv-user-$userId',
           isOnline: false,
-          isApproved: true,
+          isApproved: false,
         );
   }
 
   @override
   Future<DriverSession> setDriverOnline(String userId, bool online) async {
+    final generation = _generation;
+    if (online) {
+      final fix = await firstDriverPosition();
+      if (_generation != generation) throw StateError('Session changed');
+      await _postDriverLocation(fix);
+    }
     final raw = await _client.post(
       '/v1/ride/driver/online',
       auth: true,
       body: {'online': online},
     ) as Map<String, dynamic>;
-    _driverSession = DriverSession(
-      driverId: raw['id'] as String,
-      isOnline: raw['isOnline'] as bool? ?? online,
-      isApproved: raw['isApproved'] as bool? ?? true,
-    );
-    final driver = _parseDriver(raw);
-    final idx = _drivers.indexWhere((d) => d.id == driver.id);
-    if (idx >= 0) {
-      _drivers[idx] = driver;
-    } else {
-      _drivers.add(driver);
-    }
+    if (_generation != generation) throw StateError('Session changed');
+    _cacheOwnDriver(raw);
+    _trackRequested = online;
+    if (online) _startTracking();
     _notify();
     return _driverSession!;
   }
 
   @override
-  List<RideTrip> getOpenOffersForDriver(String driverId) {
-    return _trips
-        .where(
-          (t) =>
-              t.status == TripStatus.matching ||
-              (t.status == TripStatus.assigned && t.driverId == driverId),
-        )
-        .toList();
-  }
+  List<RideTrip> getOpenOffersForDriver(String driverId) => _offers;
 
   @override
   RideTrip? getActiveTripForDriver(String driverId) {
@@ -370,6 +462,7 @@ class ApiRideRepository implements RideRepository {
     final raw = await _client.post(
       '/v1/ride/driver/trips/$tripId/advance',
       auth: true,
+      body: {'expectedStatus': getTrip(tripId)?.status.name},
     ) as Map<String, dynamic>;
     return _upsertTrip(_parseTrip(raw));
   }
@@ -476,30 +569,6 @@ class ApiRideRepository implements RideRepository {
         lng: 38.7578,
       ),
     ]);
-    _drivers.addAll(const [
-      RideDriver(
-        id: 'drv-1',
-        name: 'Abebe G.',
-        rating: 4.9,
-        plate: 'AA-3-12345',
-        carModel: 'Toyota Corolla',
-        photoHint: 'AG',
-        phoneE164: '+251911200001',
-        lat: 9.01,
-        lng: 38.78,
-      ),
-      RideDriver(
-        id: 'drv-2',
-        name: 'Mulu S.',
-        rating: 4.7,
-        plate: 'AA-4-77821',
-        carModel: 'Hyundai Accent',
-        photoHint: 'MS',
-        phoneE164: '+251911200002',
-        lat: 9.02,
-        lng: 38.76,
-      ),
-    ]);
   }
 
   RidePlace _parsePlace(Map<String, dynamic> j) {
@@ -520,7 +589,10 @@ class ApiRideRepository implements RideRepository {
       plate: j['plate'] as String,
       carModel: j['carModel'] as String,
       photoHint: j['photoHint'] as String,
-      phoneE164: j['phoneE164'] as String,
+      phoneE164: j['phoneE164'] as String? ?? '',
+      vehicleColor: j['vehicleColor'] as String?,
+      profileRevision: (j['profileRevision'] as num?)?.toInt() ?? 0,
+      locationObservedAt: DateTime.tryParse('${j['locationObservedAt']}'),
       lat: (j['lat'] as num?)?.toDouble(),
       lng: (j['lng'] as num?)?.toDouble(),
       isOnline: j['isOnline'] as bool? ?? false,
@@ -543,6 +615,7 @@ class ApiRideRepository implements RideRepository {
       completedAt: j['completedAt'] == null
           ? null
           : DateTime.parse(j['completedAt'].toString()),
+      cashReceivedAt: DateTime.tryParse('${j['cashReceivedAt']}'),
       etaMinutes: (j['etaMinutes'] as num?)?.toInt(),
       offerExpiresAt: j['offerExpiresAt'] == null
           ? null
@@ -553,17 +626,60 @@ class ApiRideRepository implements RideRepository {
       dropoffLat: (j['dropoffLat'] as num?)?.toDouble(),
       dropoffLng: (j['dropoffLng'] as num?)?.toDouble(),
       distanceKm: (j['distanceKm'] as num?)?.toDouble(),
+      routePoints: _parseRoute(j['routePoints']),
     );
   }
 
-  Future<void> postDriverLocation({
-    required double lat,
-    required double lng,
-  }) async {
+  List<LatLng> _parseRoute(dynamic raw) => (raw as List? ?? const [])
+      .cast<List>()
+      .map(
+        (point) =>
+            LatLng((point[1] as num).toDouble(), (point[0] as num).toDouble()),
+      )
+      .toList();
+
+  Future<void> _postDriverLocation(Position fix) async {
+    if (fix.isMocked ||
+        fix.accuracy > 125 ||
+        DateTime.now().difference(fix.timestamp) >
+            const Duration(seconds: 30)) {
+      throw StateError('A fresh, accurate device location is required.');
+    }
     await _client.post(
       '/v1/ride/driver/location',
       auth: true,
-      body: {'lat': lat, 'lng': lng},
+      body: {
+        'lat': fix.latitude,
+        'lng': fix.longitude,
+        'accuracy': fix.accuracy,
+        'observedAt': fix.timestamp.toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  Future<void> updateDriverProfile(Map<String, String> details) async {
+    final raw = await _client.put(
+      '/v1/ride/driver/profile',
+      auth: true,
+      body: details,
+    ) as Map<String, dynamic>;
+    _cacheOwnDriver(raw);
+    _notify();
+  }
+
+  Future<List<Map<String, dynamic>>> getMessages(String tripId) async {
+    final raw = await _client.get(
+      '/v1/ride/trips/$tripId/messages',
+      auth: true,
+    ) as Map<String, dynamic>;
+    return (raw['items'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> sendMessage(String tripId, String message) async {
+    await _client.post(
+      '/v1/ride/trips/$tripId/messages',
+      auth: true,
+      body: {'message': message},
     );
   }
 
@@ -609,11 +725,25 @@ class ApiRideRepository implements RideRepository {
   Future<RideDriver> setDriverApproved({
     required String driverId,
     required bool approved,
+    required String reference,
+    DateTime? expiresAt,
+    int? profileRevision,
   }) async {
     final raw = await _client.post(
       '/v1/ride/ops/drivers/$driverId/approve',
       auth: true,
-      body: {'approved': approved},
+      body: {
+        'approved': approved,
+        if (approved) ...{
+          'caseReference': reference,
+          'expiresAt': expiresAt!.toUtc().toIso8601String(),
+          'profileRevision': profileRevision,
+          'identityAndLicence': true,
+          'vehicleAndInsurance': true,
+          'backgroundAndTraining': true,
+        } else
+          'note': reference,
+      },
     ) as Map<String, dynamic>;
     final driver = _parseDriver(raw);
     final idx = _drivers.indexWhere((d) => d.id == driver.id);
@@ -648,17 +778,32 @@ class ApiRideRepository implements RideRepository {
     return _upsertTrip(_parseTrip(raw));
   }
 
+  Future<void> opsReofferTrip(String tripId, String note) async {
+    await _client.post(
+      '/v1/ride/ops/trips/$tripId/reoffer',
+      auth: true,
+      body: {'note': note},
+    );
+  }
+
+  Future<Map<String, dynamic>> getOpsTimeline(String tripId) async {
+    return await _client.get('/v1/ride/ops/trips/$tripId/timeline', auth: true)
+        as Map<String, dynamic>;
+  }
+
   @override
   Future<RideMisconductReport> reportMisconduct({
     required String tripId,
     required String reason,
     String? note,
+    bool urgent = false,
   }) async {
     final raw = await _client.post(
       '/v1/ride/trips/$tripId/report-misconduct',
       auth: true,
       body: {
         'reason': reason,
+        'urgent': urgent,
         if (note != null && note.isNotEmpty) 'note': note,
       },
     ) as Map<String, dynamic>;
@@ -708,6 +853,7 @@ class ApiRideRepository implements RideRepository {
       status: RideMisconductStatus.values.byName(j['status'] as String),
       note: j['note'] as String?,
       reviewNote: j['reviewNote'] as String?,
+      priority: j['priority'] as String? ?? 'normal',
       createdAt: j['createdAt'] == null
           ? null
           : DateTime.tryParse(j['createdAt'].toString()),

@@ -1,6 +1,7 @@
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 // Distance is provided by latlong2.
 
 import '../../../app/theme.dart';
@@ -13,6 +14,7 @@ class RideMap extends StatefulWidget {
     this.pickupPoint,
     this.dropoffPoint,
     this.driverPoint,
+    this.routePoints = const [],
     this.myLocation,
     this.onMapTap,
     this.height = 260,
@@ -22,6 +24,7 @@ class RideMap extends StatefulWidget {
   final LatLng? pickupPoint;
   final LatLng? dropoffPoint;
   final LatLng? driverPoint;
+  final List<LatLng> routePoints;
   final LatLng? myLocation;
   final ValueChanged<LatLng>? onMapTap;
   final double height;
@@ -57,15 +60,12 @@ class _RideMapState extends State<RideMap> {
 
   void _recenterOnFocus({bool force = false}) {
     if (!_mapReady) return;
-    final focus = widget.myLocation ?? widget.pickupPoint;
+    final raw = widget.myLocation ?? widget.pickupPoint;
+    final focus = raw != null && isInRideServiceArea(raw) ? raw : null;
     if (focus == null) return;
     final camera = _mapController.camera;
-    final moved = const Distance().as(
-          LengthUnit.Meter,
-          camera.center,
-          focus,
-        ) >
-        40;
+    final moved =
+        const Distance().as(LengthUnit.Meter, camera.center, focus) > 40;
     if (force || moved) {
       _mapController.move(focus, camera.zoom < 14 ? 14.2 : camera.zoom);
     }
@@ -101,9 +101,13 @@ class _RideMapState extends State<RideMap> {
     final onMapTap = widget.onMapTap;
     final interactive = widget.interactive;
 
-    final center = myLocation ??
-        pickupPoint ??
-        dropoffPoint ??
+    // Prefer in-area focus so emulator/default GPS outside Addis does not
+    // yank the camera to California (or elsewhere).
+    LatLng? inArea(LatLng? p) => p != null && isInRideServiceArea(p) ? p : null;
+    final center =
+        inArea(myLocation) ??
+        inArea(pickupPoint) ??
+        inArea(dropoffPoint) ??
         kAddisCenter;
 
     final markers = <Marker>[
@@ -112,20 +116,14 @@ class _RideMapState extends State<RideMap> {
           point: pickupPoint,
           width: 48,
           height: 56,
-          child: const _EndpointPin(
-            label: 'P',
-            color: MaekelColors.signal,
-          ),
+          child: const _EndpointPin(label: 'P', color: MaekelColors.signal),
         ),
       if (dropoffPoint != null)
         Marker(
           point: dropoffPoint,
           width: 48,
           height: 56,
-          child: const _EndpointPin(
-            label: 'D',
-            color: MaekelColors.amber,
-          ),
+          child: const _EndpointPin(label: 'D', color: MaekelColors.amber),
         ),
       if (myLocation != null &&
           (pickupPoint == null ||
@@ -146,22 +144,12 @@ class _RideMapState extends State<RideMap> {
         ),
     ];
 
-    final polyline = <LatLng>[
-      if (pickupPoint != null) pickupPoint,
-      if (driverPoint != null && pickupPoint != null && dropoffPoint == null) ...[
-        driverPoint,
-        pickupPoint,
-      ],
-      if (pickupPoint != null && dropoffPoint != null) ...[
-        if (driverPoint != null) driverPoint,
-        pickupPoint,
-        dropoffPoint,
-      ],
-    ];
+    final polyline = widget.routePoints;
 
     // Keep pan/zoom, but disable double-tap zoom so taps can set points.
     // Emulator mouse: +/− buttons, mouse wheel, or pinch with Ctrl+drag.
-    const selectFlags = InteractiveFlag.drag |
+    const selectFlags =
+        InteractiveFlag.drag |
         InteractiveFlag.flingAnimation |
         InteractiveFlag.pinchZoom |
         InteractiveFlag.pinchMove |
@@ -197,8 +185,11 @@ class _RideMapState extends State<RideMap> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: const String.fromEnvironment(
+                    'RIDE_TILE_URL',
+                    defaultValue:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  ),
                   userAgentPackageName: 'et.maekel.maekel',
                 ),
                 if (polyline.length >= 2)
@@ -212,6 +203,22 @@ class _RideMapState extends State<RideMap> {
                     ],
                   ),
                 MarkerLayer(markers: markers),
+                SimpleAttributionWidget(
+                  source: const Text(
+                    String.fromEnvironment(
+                      'RIDE_TILE_ATTRIBUTION',
+                      defaultValue: 'OpenStreetMap contributors',
+                    ),
+                  ),
+                  onTap: () => launchUrl(
+                    Uri.parse(
+                      const String.fromEnvironment(
+                        'RIDE_TILE_ATTRIBUTION_URL',
+                        defaultValue: 'https://www.openstreetmap.org/copyright',
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
             if (interactive)
@@ -220,10 +227,7 @@ class _RideMapState extends State<RideMap> {
                 top: 10,
                 child: Column(
                   children: [
-                    _ZoomButton(
-                      icon: Icons.add,
-                      onPressed: () => _zoomBy(1),
-                    ),
+                    _ZoomButton(icon: Icons.add, onPressed: () => _zoomBy(1)),
                     const SizedBox(height: 6),
                     _ZoomButton(
                       icon: Icons.remove,
@@ -243,7 +247,10 @@ class _RideMapState extends State<RideMap> {
                     border: Border.all(color: MaekelColors.glassBorder),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
                     child: Text(
                       AppLocalizations.of(context)!.rideMapHint,
                       style: const TextStyle(
@@ -357,43 +364,4 @@ class _DriverPin extends StatelessWidget {
       child: const Icon(Icons.local_taxi_rounded, color: MaekelColors.ride),
     );
   }
-}
-
-/// Interpolates a mock driver position from nearby → pickup → dropoff by status.
-LatLng? estimateDriverPoint({
-  required TripStatus status,
-  required RidePlace? pickup,
-  required RidePlace? dropoff,
-  RideDriver? driver,
-}) {
-  if (pickup == null) return driver?.point;
-  final start =
-      driver?.point ?? LatLng(pickup.lat + 0.012, pickup.lng - 0.01);
-
-  switch (status) {
-    case TripStatus.requested:
-    case TripStatus.matching:
-      return start;
-    case TripStatus.assigned:
-      return _lerp(start, pickup.point, 0.35);
-    case TripStatus.arriving:
-      return _lerp(start, pickup.point, 0.7);
-    case TripStatus.arrived:
-      return pickup.point;
-    case TripStatus.inProgress:
-      if (dropoff == null) return pickup.point;
-      return _lerp(pickup.point, dropoff.point, 0.45);
-    case TripStatus.completed:
-      return dropoff?.point ?? pickup.point;
-    case TripStatus.cancelled:
-    case TripStatus.quoting:
-      return null;
-  }
-}
-
-LatLng _lerp(LatLng a, LatLng b, double t) {
-  return LatLng(
-    a.latitude + (b.latitude - a.latitude) * t,
-    a.longitude + (b.longitude - a.longitude) * t,
-  );
 }

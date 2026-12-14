@@ -3,7 +3,6 @@ import {
   createPool,
   createService,
   databaseUrl,
-  env,
   envInt,
   listen,
   migrate,
@@ -13,17 +12,17 @@ import {
   signAccessToken,
 } from '@maekel/shared';
 import { z } from 'zod';
+import { createHash, randomBytes } from 'node:crypto';
+import { requestPhoneCode, validateVerificationConfig, verificationMigration, verifyPhoneCode } from './phone-verification.js';
 
 const port = envInt('IDENTITY_PORT', 3001);
-const defaultMockOtp = '555555';
-const configuredMockOtp = env('MOCK_OTP_CODE', defaultMockOtp);
-// Some QA deployments still set the retired default explicitly.
-const mockOtp = configuredMockOtp === '828694' ? defaultMockOtp : configuredMockOtp;
 const pool = createPool(databaseUrl('maekel_identity'));
+const refreshRequest = z.object({ refreshToken: z.string().regex(/^[\w-]{43}$/) });
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** Comma-separated E.164 phones that bootstrap as real admins. */
 const adminPhones = parseAdminPhones(
-  (process.env.ADMIN_PHONES ?? '').trim() || '+251999999999',
+  (process.env.ADMIN_PHONES ?? '').trim() || (process.env.MAEKEL_ENV === 'production' ? '' : '+251999999999'),
 );
 
 const defaultUserRoles = [
@@ -59,6 +58,7 @@ const grantableRoles = [
 ] as const;
 
 async function boot() {
+  validateVerificationConfig();
   await migrate(pool, [
     `CREATE TABLE IF NOT EXISTS users (
       id UUID PRIMARY KEY,
@@ -92,6 +92,14 @@ async function boot() {
       revoked_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS session_id UUID`,
+    `CREATE TABLE IF NOT EXISTS auth_sessions (
+      id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id),
+      expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ
+    )`,
+    `CREATE INDEX IF NOT EXISTS refresh_session_idx ON refresh_tokens (session_id, user_id)
+     WHERE revoked_at IS NULL`,
+    verificationMigration,
   ]);
 
   await reconcileStaffRoles();
@@ -103,12 +111,7 @@ async function boot() {
       .object({ phone: z.string().min(9) })
       .parse(req.body ?? {});
     const phone = normalizePhone(body.phone);
-    const id = crypto.randomUUID();
-    await pool.query(
-      `INSERT INTO otp_challenges (id, phone_e164, code, expires_at)
-       VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')`,
-      [id, phone, mockOtp],
-    );
+    await requestPhoneCode(pool, phone, req.ip);
     return { ok: true, phone };
   });
 
@@ -116,32 +119,13 @@ async function boot() {
     const body = z
       .object({
         phone: z.string().min(9),
-        code: z.string().min(4),
+        code: z.string().regex(/^\d{4,10}$/),
       })
       .parse(req.body ?? {});
     const phone = normalizePhone(body.phone);
-    if (body.code !== mockOtp) {
+    if (!await verifyPhoneCode(pool, phone, body.code, req.ip)) {
       throw new AppError('Invalid or expired OTP', 401, 'invalid_otp');
     }
-
-    const challenge = await pool.query(
-      `SELECT id FROM otp_challenges
-       WHERE phone_e164 = $1
-         AND code = $2
-         AND consumed_at IS NULL
-         AND expires_at > NOW()
-       ORDER BY created_at DESC
-       LIMIT 1`,
-      [phone, body.code],
-    );
-    if (challenge.rowCount === 0) {
-      throw new AppError('Invalid or expired OTP', 401, 'invalid_otp');
-    }
-
-    await pool.query(
-      `UPDATE otp_challenges SET consumed_at = NOW() WHERE id = $1`,
-      [challenge.rows[0].id],
-    );
 
     let user = await pool.query(
       `SELECT id, account_status, warn_message, signup_email_pending
@@ -185,16 +169,15 @@ async function boot() {
     await applyBootstrapAdminRoles(userId, phone);
 
     const roles = await listRoles(userId);
-    const accessToken = signAccessToken({
-      sub: userId,
-      phone,
-      roles,
-    });
-    const refresh = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const accessToken = signAccessToken({ sub: userId, phone, roles, sessionId });
+    const refresh = randomBytes(32).toString('base64url');
     await pool.query(
-      `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')`,
-      [crypto.randomUUID(), userId, refresh],
+      `WITH session AS (INSERT INTO auth_sessions (id, user_id, expires_at)
+         VALUES ($4, $2, NOW() + INTERVAL '30 days') RETURNING *)
+       INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_id)
+       SELECT $1, user_id, $3, expires_at, id FROM session`,
+      [crypto.randomUUID(), userId, tokenHash(refresh), sessionId],
     );
 
     return {
@@ -209,6 +192,42 @@ async function boot() {
       tokenType: 'Bearer',
       expiresIn: envInt('JWT_ACCESS_TTL_SEC', 3600),
     };
+  });
+
+  app.post('/v1/auth/session/refresh', async (req, reply) => {
+    const { refreshToken } = refreshRequest.parse(req.body);
+    const replacement = randomBytes(32).toString('base64url');
+    const result = await pool.query(
+      `WITH active AS (
+         UPDATE refresh_tokens AS t SET revoked_at = NOW()
+         FROM users AS u WHERE t.user_id = u.id AND u.account_status <> 'suspended'
+         AND t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > NOW()
+         AND EXISTS (SELECT 1 FROM auth_sessions s WHERE s.id = t.session_id AND s.user_id = t.user_id
+           AND s.revoked_at IS NULL AND s.expires_at > NOW())
+         RETURNING t.user_id, t.session_id, t.expires_at, u.phone_e164
+       ), issued AS (
+         INSERT INTO refresh_tokens (id, user_id, session_id, token_hash, expires_at)
+         SELECT $2, user_id, session_id, $3, expires_at FROM active RETURNING session_id
+       ) SELECT * FROM active JOIN issued USING (session_id)`,
+      [tokenHash(refreshToken), crypto.randomUUID(), tokenHash(replacement)],
+    );
+    const session = result.rows[0];
+    if (!session) throw new AppError('Session expired. Sign in again.', 401, 'session_expired');
+    reply.header('Cache-Control', 'no-store');
+    return {
+      accessToken: signAccessToken({ sub: session.user_id, phone: session.phone_e164,
+        roles: await listRoles(session.user_id), sessionId: session.session_id }),
+      refreshToken: replacement,
+    };
+  });
+
+  app.post('/v1/auth/session/revoke', async (req, reply) => {
+    const { refreshToken } = refreshRequest.parse(req.body);
+    await pool.query(`WITH revoked AS (UPDATE auth_sessions SET revoked_at = NOW() WHERE revoked_at IS NULL
+        AND id = (SELECT session_id FROM refresh_tokens WHERE token_hash = $1) RETURNING id)
+      UPDATE refresh_tokens SET revoked_at = NOW() WHERE revoked_at IS NULL AND session_id IN (SELECT id FROM revoked)`,
+      [tokenHash(refreshToken)]);
+    return reply.code(204).send();
   });
 
   app.get('/v1/me', async (req) => {
@@ -279,12 +298,15 @@ async function boot() {
 
     if (body.action === 'suspend') {
       await pool.query(
-        `UPDATE users
+        `WITH suspended AS (UPDATE users
          SET account_status = 'suspended',
              warn_message = NULL,
              moderation_note = $2,
              moderated_at = NOW()
-         WHERE id = $1`,
+         WHERE id = $1 RETURNING id), sessions AS (UPDATE auth_sessions SET revoked_at = NOW()
+           WHERE user_id IN (SELECT id FROM suspended) AND revoked_at IS NULL)
+         UPDATE refresh_tokens SET revoked_at = NOW()
+         WHERE user_id IN (SELECT id FROM suspended) AND revoked_at IS NULL`,
         [target.id, body.note ?? body.message ?? 'Suspended by ops'],
       );
     } else if (body.action === 'warn') {

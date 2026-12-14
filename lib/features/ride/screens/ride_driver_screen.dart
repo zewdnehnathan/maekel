@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
-import '../../../core/location/device_location.dart';
+import '../components/ride_contact.dart';
+import '../components/ride_map.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/ride_shell.dart';
 import '../models/ride_models.dart';
@@ -24,7 +25,10 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
   DriverEarningsToday? _earnings;
   bool _loadingEarnings = false;
   Timer? _tick;
-  Timer? _locationTimer;
+  ApiRideRepository? _api;
+  List<RideTrip> _recent = const [];
+  bool _changingAvailability = false;
+  bool _changingTrip = false;
 
   @override
   void initState() {
@@ -32,38 +36,20 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadEarnings();
-      _syncLocationPublishing();
+    final repo = ref.read(rideRepositoryProvider);
+    if (repo is ApiRideRepository) _api = repo;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _api?.enableDriverMode();
+      if (mounted) await _loadEarnings();
     });
   }
 
   @override
   void dispose() {
     _tick?.cancel();
-    _locationTimer?.cancel();
+    _api?.leaveDriverMode();
     super.dispose();
-  }
-
-  void _syncLocationPublishing() {
-    final session = ref.read(rideDriverSessionProvider);
-    _locationTimer?.cancel();
-    if (session == null || !session.isOnline) return;
-    unawaited(_publishLocation());
-    _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      unawaited(_publishLocation());
-    });
-  }
-
-  Future<void> _publishLocation() async {
-    final repo = ref.read(rideRepositoryProvider);
-    if (repo is! ApiRideRepository) return;
-    try {
-      final point = await getDeviceLatLng();
-      await repo.postDriverLocation(lat: point.latitude, lng: point.longitude);
-    } catch (_) {
-      // Location optional on emulators without GPS.
-    }
   }
 
   Future<void> _loadEarnings() async {
@@ -74,7 +60,12 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
       final earnings = await ref
           .read(rideRepositoryProvider)
           .getDriverEarningsToday(session.driverId);
-      if (mounted) setState(() => _earnings = earnings);
+      final recent = await _api?.loadDriverHistory() ?? const <RideTrip>[];
+      if (mounted)
+        setState(() {
+          _earnings = earnings;
+          _recent = recent;
+        });
     } catch (_) {
       // Keep prior earnings if refresh fails.
     } finally {
@@ -84,10 +75,9 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
 
   Future<void> _report(RideTrip trip, String reason) async {
     try {
-      await ref.read(rideRepositoryProvider).reportTripProblem(
-            tripId: trip.id,
-            reason: reason,
-          );
+      await ref
+          .read(rideRepositoryProvider)
+          .reportTripProblem(tripId: trip.id, reason: reason);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -100,85 +90,94 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
       await _loadEarnings();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
-  Future<void> _reportMisconduct(RideTrip trip) async {
-    const reasons = <String, String>{
-      'harassment': 'Harassment',
-      'rude_behavior': 'Rude behavior',
-      'other': 'Other',
+  Future<void> _editProfile(RideDriver? driver) async {
+    final api = _api;
+    if (api == null) return;
+    final l10n = AppLocalizations.of(context)!;
+    final details = <String, String>{
+      'name': driver?.name ?? '',
+      'plate': driver?.plate ?? '',
+      'carModel': driver?.carModel ?? '',
+      'vehicleColor': driver?.vehicleColor ?? '',
     };
-    String selected = 'harassment';
-    final noteController = TextEditingController();
+    final labels = {
+      'name': l10n.rideDriverName,
+      'plate': l10n.rideVehiclePlate,
+      'carModel': l10n.rideVehicleModel,
+      'vehicleColor': l10n.rideVehicleColor,
+    };
+    final form = GlobalKey<FormState>();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setLocal) {
-            return AlertDialog(
-              backgroundColor: MaekelColors.panel,
-              title: const Text('Report passenger safety / misconduct'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    // ignore: deprecated_member_use
-                    value: selected,
-                    items: [
-                      for (final e in reasons.entries)
-                        DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setLocal(() => selected = v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Details (optional)',
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel'),
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(l10n.rideDriverProfileTitle),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in labels.entries)
+                TextFormField(
+                  initialValue: details[entry.key],
+                  decoration: InputDecoration(labelText: entry.value),
+                  validator: (value) =>
+                      (value ?? '').trim().length <
+                          (entry.key == 'plate' ? 3 : 2)
+                      ? entry.value
+                      : null,
+                  onChanged: (value) => details[entry.key] = value.trim(),
                 ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Submit'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialog, true);
+            },
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     try {
-      await ref.read(rideRepositoryProvider).reportMisconduct(
-            tripId: trip.id,
-            reason: selected,
-            note: noteController.text.trim().isEmpty
-                ? null
-                : noteController.text.trim(),
-          );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Report sent to Ride ops')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      await api.updateDriverProfile(details);
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  void _showError(Object error) {
+    if (mounted)
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+  }
+
+  Future<void> _changeTrip(RideTrip trip, bool cash) async {
+    if (_changingTrip) return;
+    setState(() => _changingTrip = true);
+    try {
+      final repo = ref.read(rideRepositoryProvider);
+      if (cash) {
+        await repo.confirmCash(trip.id);
+        if (mounted) await _loadEarnings();
+      } else {
+        await repo.driverAdvance(trip.id);
+      }
+    } catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _changingTrip = false);
     }
   }
 
@@ -201,7 +200,9 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
     if (userId == null || session == null) {
       return RideShell(
         title: AppLocalizations.of(context)!.rideDriveTitle,
-        child: Center(child: Text(AppLocalizations.of(context)!.signInRequired)),
+        child: Center(
+          child: Text(AppLocalizations.of(context)!.signInRequired),
+        ),
       );
     }
 
@@ -236,29 +237,37 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                   title: Text(session.isOnline ? l10n.online : l10n.offline),
                   value: session.isOnline,
                   activeThumbColor: MaekelColors.ride,
-                  onChanged: session.isApproved
+                  onChanged:
+                      session.isApproved &&
+                          !_changingAvailability &&
+                          (active == null || !session.isOnline)
                       ? (v) async {
+                          setState(() => _changingAvailability = true);
                           try {
                             await ref
                                 .read(rideRepositoryProvider)
                                 .setDriverOnline(userId, v);
-                            _syncLocationPublishing();
                             await _loadEarnings();
                           } catch (e) {
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('$e')),
-                            );
+                            _showError(e);
+                          } finally {
+                            if (mounted)
+                              setState(() => _changingAvailability = false);
                           }
                         }
                       : null,
                 ),
+                if (_api != null && active == null)
+                  TextButton(
+                    onPressed: () =>
+                        _editProfile(repo.getDriver(session.driverId)),
+                    child: Text(l10n.rideDriverProfileTitle),
+                  ),
                 if (!session.isApproved)
                   Text(
                     l10n.ridePendingApproval,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: MaekelColors.amber,
-                        ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: MaekelColors.amber),
                   ),
               ],
             ),
@@ -275,9 +284,8 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
               children: [
                 Text(
                   l10n.rideFareEtb(_earnings?.totalEtb ?? 0),
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        color: MaekelColors.signal,
-                      ),
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(color: MaekelColors.signal),
                 ),
                 Text(
                   _loadingEarnings
@@ -304,6 +312,23 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          if (_recent.isNotEmpty)
+            ExpansionTile(
+              title: Text(l10n.rideTripsTitle),
+              children: [
+                for (final trip in _recent)
+                  ListTile(
+                    title: Text(trip.status.localized(l10n)),
+                    subtitle: Text(l10n.rideFareEtb(trip.fareEtb)),
+                    trailing: IconButton(
+                      onPressed: () =>
+                          showRideSafetyReport(context, repo, trip.id),
+                      tooltip: l10n.rideSafetyReport,
+                      icon: const Icon(Icons.report_gmailerrorred_outlined),
+                    ),
+                  ),
+              ],
+            ),
           if (active != null) ...[
             Text(
               l10n.rideActiveJob,
@@ -319,12 +344,13 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                     l10n.rideRouteArrow(
                       localizedPlace(
                         l10n,
-                        repo.getPlace(active.pickupId)?.name ?? active.pickupId,
+                        repo.getPlace(active.pickupId)?.name ??
+                            l10n.rideTripPickupPin,
                       ),
                       localizedPlace(
                         l10n,
                         repo.getPlace(active.dropoffId)?.name ??
-                            active.dropoffId,
+                            l10n.rideTripDropoffPin,
                       ),
                     ),
                   ),
@@ -333,34 +359,45 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                         .rideFareDueCash(active.fareEtb),
                   ),
                   const SizedBox(height: 12),
+                  RideMap(
+                    pickupPoint: active.pickupPoint,
+                    dropoffPoint: active.dropoffPoint,
+                    routePoints: active.routePoints,
+                    driverPoint: repo.getDriver(session.driverId)?.point,
+                    height: 200,
+                  ),
+                  if (_api case final api?)
+                    OutlinedButton.icon(
+                      onPressed: () => showRideChat(context, api, active.id),
+                      icon: const Icon(Icons.chat_outlined),
+                      label: Text(l10n.rideSecureChat),
+                    ),
                   if (active.status == TripStatus.inProgress)
                     FilledButton(
-                      onPressed: () async {
-                        await ref
-                            .read(rideRepositoryProvider)
-                            .confirmCash(active.id);
-                        await _loadEarnings();
-                      },
-                      child: Text(AppLocalizations.of(context)!.rideCompleteCash),
+                      onPressed: _changingTrip
+                          ? null
+                          : () => _changeTrip(active, true),
+                      child: Text(
+                        AppLocalizations.of(context)!.rideCompleteCash,
+                      ),
                     )
                   else if (active.status != TripStatus.completed)
                     FilledButton(
-                      onPressed: () {
-                        ref
-                            .read(rideRepositoryProvider)
-                            .driverAdvance(active.id);
-                      },
-                      child: Text(
-                        switch (active.status) {
-                          TripStatus.assigned =>
-                            AppLocalizations.of(context)!.rideStartArriving,
-                          TripStatus.arriving =>
-                            AppLocalizations.of(context)!.rideMarkArrived,
-                          TripStatus.arrived =>
-                            AppLocalizations.of(context)!.rideStartTrip,
-                          _ => AppLocalizations.of(context)!.rideAdvance,
-                        },
-                      ),
+                      onPressed: _changingTrip
+                          ? null
+                          : () => _changeTrip(active, false),
+                      child: Text(switch (active.status) {
+                        TripStatus.assigned => AppLocalizations.of(
+                          context,
+                        )!.rideStartArriving,
+                        TripStatus.arriving => AppLocalizations.of(
+                          context,
+                        )!.rideMarkArrived,
+                        TripStatus.arrived => AppLocalizations.of(
+                          context,
+                        )!.rideStartTrip,
+                        _ => AppLocalizations.of(context)!.rideAdvance,
+                      }),
                     ),
                   const SizedBox(height: 10),
                   Text(
@@ -372,22 +409,23 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      OutlinedButton(
-                        onPressed: () => _report(active, 'no_show'),
-                        child: Text(AppLocalizations.of(context)!.ridePassengerNoShow),
-                      ),
+                      if (active.status != TripStatus.inProgress)
+                        OutlinedButton(
+                          onPressed: () => _report(active, 'no_show'),
+                          child: Text(
+                            AppLocalizations.of(context)!.ridePassengerNoShow,
+                          ),
+                        ),
                       OutlinedButton(
                         onPressed: () => _report(active, 'wrong_pin'),
                         child: Text(AppLocalizations.of(context)!.rideWrongPin),
                       ),
-                      if (active.status == TripStatus.inProgress ||
-                          active.status == TripStatus.completed ||
-                          active.status == TripStatus.cancelled)
-                        OutlinedButton.icon(
-                          onPressed: () => _reportMisconduct(active),
-                          icon: const Icon(Icons.report_gmailerrorred_outlined),
-                          label: const Text('Report safety'),
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            showRideSafetyReport(context, repo, active.id),
+                        icon: const Icon(Icons.report_gmailerrorred_outlined),
+                        label: Text(l10n.rideSafetyReport),
+                      ),
                     ],
                   ),
                 ],
@@ -416,7 +454,7 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${localizedPlace(l10n, pickup?.name ?? trip.pickupId)} → ${localizedPlace(l10n, dropoff?.name ?? trip.dropoffId)}',
+                          '${localizedPlace(l10n, pickup?.name ?? l10n.rideTripPickupPin)} → ${localizedPlace(l10n, dropoff?.name ?? l10n.rideTripDropoffPin)}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         Text(
@@ -430,10 +468,7 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                                   try {
                                     await ref
                                         .read(rideRepositoryProvider)
-                                        .acceptOffer(
-                                          trip.id,
-                                          session.driverId,
-                                        );
+                                        .acceptOffer(trip.id, session.driverId);
                                   } catch (e) {
                                     if (!mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(

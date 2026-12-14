@@ -45,6 +45,9 @@ class RideDriver {
     this.lng,
     this.isOnline = false,
     this.isApproved = false,
+    this.vehicleColor,
+    this.profileRevision = 0,
+    this.locationObservedAt,
   });
 
   final String id;
@@ -58,9 +61,18 @@ class RideDriver {
   final double? lng;
   final bool isOnline;
   final bool isApproved;
+  final String? vehicleColor;
+  final int profileRevision;
+  final DateTime? locationObservedAt;
 
   LatLng? get point =>
-      lat == null || lng == null ? null : LatLng(lat!, lng!);
+      lat == null ||
+          lng == null ||
+          (locationObservedAt != null &&
+              DateTime.now().difference(locationObservedAt!) >
+                  const Duration(seconds: 40))
+      ? null
+      : LatLng(lat!, lng!);
 }
 
 class FareQuote {
@@ -75,6 +87,8 @@ class FareQuote {
     this.distanceKm,
     this.baseEtb,
     this.perKmEtb,
+    this.expiresAt,
+    this.routePoints = const [],
   });
 
   final String id;
@@ -87,6 +101,8 @@ class FareQuote {
   final double? distanceKm;
   final int? baseEtb;
   final double? perKmEtb;
+  final DateTime? expiresAt;
+  final List<LatLng> routePoints;
 }
 
 class RideFareConfig {
@@ -122,6 +138,7 @@ class RideTrip {
     this.driverId,
     this.passengerRating,
     this.completedAt,
+    this.cashReceivedAt,
     this.etaMinutes,
     this.offerExpiresAt,
     this.cancelReason,
@@ -130,6 +147,7 @@ class RideTrip {
     this.dropoffLat,
     this.dropoffLng,
     this.distanceKm,
+    this.routePoints = const [],
   });
 
   final String id;
@@ -143,6 +161,7 @@ class RideTrip {
   final String? driverId;
   final int? passengerRating;
   final DateTime? completedAt;
+  final DateTime? cashReceivedAt;
   final int? etaMinutes;
   final DateTime? offerExpiresAt;
   final String? cancelReason;
@@ -151,6 +170,7 @@ class RideTrip {
   final double? dropoffLat;
   final double? dropoffLng;
   final double? distanceKm;
+  final List<LatLng> routePoints;
 
   bool get canCancel =>
       status == TripStatus.requested ||
@@ -163,15 +183,13 @@ class RideTrip {
       (cancelReason == 'no_driver' ||
           (cancelReason?.startsWith('no_driver') ?? false));
 
-  LatLng? get pickupPoint =>
-      pickupLat == null || pickupLng == null
-          ? null
-          : LatLng(pickupLat!, pickupLng!);
+  LatLng? get pickupPoint => pickupLat == null || pickupLng == null
+      ? null
+      : LatLng(pickupLat!, pickupLng!);
 
-  LatLng? get dropoffPoint =>
-      dropoffLat == null || dropoffLng == null
-          ? null
-          : LatLng(dropoffLat!, dropoffLng!);
+  LatLng? get dropoffPoint => dropoffLat == null || dropoffLng == null
+      ? null
+      : LatLng(dropoffLat!, dropoffLng!);
 
   RideTrip copyWith({
     TripStatus? status,
@@ -195,24 +213,24 @@ class RideTrip {
       driverId: driverId ?? this.driverId,
       passengerRating: passengerRating ?? this.passengerRating,
       completedAt: completedAt ?? this.completedAt,
+      cashReceivedAt: cashReceivedAt,
       etaMinutes: etaMinutes ?? this.etaMinutes,
-      offerExpiresAt:
-          clearOfferExpiresAt ? null : (offerExpiresAt ?? this.offerExpiresAt),
+      offerExpiresAt: clearOfferExpiresAt
+          ? null
+          : (offerExpiresAt ?? this.offerExpiresAt),
       cancelReason: cancelReason ?? this.cancelReason,
       pickupLat: pickupLat,
       pickupLng: pickupLng,
       dropoffLat: dropoffLat,
       dropoffLng: dropoffLng,
       distanceKm: distanceKm,
+      routePoints: routePoints,
     );
   }
 }
 
 class DriverEarningsToday {
-  const DriverEarningsToday({
-    required this.totalEtb,
-    required this.trips,
-  });
+  const DriverEarningsToday({required this.totalEtb, required this.trips});
 
   final int totalEtb;
   final List<RideTrip> trips;
@@ -312,6 +330,7 @@ class RideMisconductReport {
     this.note,
     this.reviewNote,
     this.createdAt,
+    this.priority = 'normal',
   });
 
   final String id;
@@ -324,4 +343,5 @@ class RideMisconductReport {
   final String? note;
   final String? reviewNote;
   final DateTime? createdAt;
+  final String priority;
 }
