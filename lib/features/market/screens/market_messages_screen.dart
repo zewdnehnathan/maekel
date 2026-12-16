@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../services/api_market_repository.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,13 +13,48 @@ import '../components/market_shell.dart';
 import '../providers/market_providers.dart';
 import '../../../l10n/app_localizations.dart';
 
-class MarketMessagesScreen extends ConsumerWidget {
+class MarketMessagesScreen extends ConsumerStatefulWidget {
   const MarketMessagesScreen({super.key, this.adId});
 
   final String? adId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MarketMessagesScreen> createState() => _InboxState();
+}
+
+class _InboxState extends ConsumerState<MarketMessagesScreen> {
+  Timer? _timer;
+  bool _loading = false;
+  Future<void> _refresh() async {
+    if (!mounted || _loading || ModalRoute.of(context)?.isCurrent != true)
+      return;
+    final repo = ref.read(marketRepositoryProvider);
+    if (repo is! ApiMarketRepository) return;
+    _loading = true;
+    try {
+      await repo.refreshInbox();
+    } catch (_) {
+    } finally {
+      _loading = false;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final adId = widget.adId;
     final threads = ref
         .watch(marketThreadsProvider)
         .where((thread) => adId == null || thread.adId == adId)
@@ -100,6 +139,8 @@ class MarketMessagesScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
+                        if (thread.unread > 0)
+                          Badge(label: Text(thread.unread.toString())),
                         const Icon(
                           Icons.chevron_right_rounded,
                           color: MaekelColors.muted,

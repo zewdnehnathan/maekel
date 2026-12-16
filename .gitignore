@@ -48,6 +48,7 @@ app.*.map.json
 .widget_preview/
 
 # Backend
+node_modules/
 backend/node_modules/
 backend/**/dist/
 backend/**/*.tsbuildinfo
@@ -55,6 +56,10 @@ backend/.env
 backend/**/node_modules/
 backend/apps/market-service/uploads/
 backend/apps/market-service/build/
+
+# Firebase client configuration is generated locally from the Firebase project.
+firebase-web-config.json
+.secrets/
 
 
 # Local Netlify folder

@@ -1,6 +1,7 @@
 import {
   AppError,
   createPool,
+  registerPush,
   createService,
   databaseUrl,
   env,
@@ -32,11 +33,13 @@ async function boot() {
       body TEXT NOT NULL,
       sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at timestamptz`,
     `CREATE INDEX IF NOT EXISTS messages_thread_sent_idx ON messages (thread_id, sent_at DESC, id DESC)`,
   ]);
 
   const app = await createService({ name: 'chat-service', port });
 
+  const notify = await registerPush(app, pool, 'chat');
   app.post('/v1/chat/threads', async (req) => {
     const user = requireAuth(req);
     const body = z
@@ -81,7 +84,7 @@ async function boot() {
   app.get('/v1/chat/threads', async (req) => {
     const user = requireAuth(req);
     const res = await pool.query(
-      `SELECT t.*, latest.body AS last_message FROM threads t
+      `SELECT t.*, latest.body AS last_message, (SELECT count(*)::int FROM messages m WHERE m.thread_id=t.id AND m.sender_id <> $1::uuid::text AND m.sender_id <> 'system' AND m.read_at IS NULL) AS unread FROM threads t
        LEFT JOIN LATERAL (
          SELECT body FROM messages WHERE thread_id = t.id AND sender_id <> 'system'
          ORDER BY sent_at DESC, id DESC LIMIT 1
@@ -101,6 +104,10 @@ async function boot() {
       `SELECT * FROM messages WHERE thread_id = $1 ORDER BY sent_at ASC`,
       [id],
     );
+    if ((req.query as {read?: string}).read === 'true' && res.rows.length) {
+      await pool.query(`UPDATE messages SET read_at=NOW() WHERE thread_id=$1 AND sender_id <> $2 AND sender_id <> 'system' AND read_at IS NULL AND id=ANY($3::uuid[])`,
+        [id,user.sub,res.rows.map(m => m.id)]);
+    }
     return {
       items: res.rows.map((m) => ({
         id: m.id,
@@ -108,6 +115,7 @@ async function boot() {
         senderId: m.sender_id,
         body: m.body,
         sentAt: m.sent_at,
+        read: m.read_at != null,
       })),
     };
   });
@@ -116,7 +124,7 @@ async function boot() {
     const user = requireAuth(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = z.object({ body: z.string().trim().min(1) }).parse(req.body ?? {});
-    await requireParticipant(id, user.sub);
+    const thread = await requireParticipant(id, user.sub);
 
     const msgId = crypto.randomUUID();
     await pool.query(
@@ -125,6 +133,7 @@ async function boot() {
     );
     await pool.query(`UPDATE threads SET updated_at = NOW() WHERE id = $1`, [id]);
 
+    void notify(user.sub === thread.buyer_id ? thread.seller_id : thread.buyer_id, 'New marketplace message');
     return {
       id: msgId,
       threadId: id,
@@ -139,10 +148,11 @@ async function boot() {
 
 async function requireParticipant(threadId: string, userId: string) {
   const result = await pool.query(
-    `SELECT 1 FROM threads WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)`,
+    `SELECT buyer_id,seller_id FROM threads WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)`,
     [threadId, userId],
   );
   if (!result.rowCount) throw new AppError('Thread not found', 404, 'not_found');
+  return result.rows[0];
 }
 
 function mapThread(row: Record<string, unknown>) {
@@ -151,6 +161,7 @@ function mapThread(row: Record<string, unknown>) {
     adId: row.ad_id,
     buyerId: row.buyer_id,
     sellerId: row.seller_id,
+    unread: row.unread ?? 0,
     updatedAt: row.updated_at,
     lastMessage: row.last_message,
   };

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {
   AppError,
   createPool,
+  registerPush,
   createService,
   databaseUrl,
   ensureDatabase,
@@ -143,6 +144,11 @@ async function boot() {
     )`,
     `CREATE INDEX IF NOT EXISTS tickets_user_idx ON tickets (user_id)`,
     `CREATE INDEX IF NOT EXISTS tickets_event_idx ON tickets (event_id)`,
+    `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS guest_codes text[] NOT NULL DEFAULT '{}',
+       ADD COLUMN IF NOT EXISTS admitted text[] NOT NULL DEFAULT '{}',
+       ADD COLUMN IF NOT EXISTS review text`,
+    `UPDATE tickets t SET guest_codes = ARRAY(SELECT upper(left(replace(gen_random_uuid()::text,'-',''),16))
+       FROM generate_series(2,t.qty)) WHERE qty > 1 AND cardinality(guest_codes)=0`,
     `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS door_id TEXT`,
     `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ`,
     `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS checked_in_by UUID`,
@@ -175,6 +181,7 @@ async function boot() {
       media_id TEXT UNIQUE REFERENCES media_objects(id),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE reservation_messages ADD COLUMN IF NOT EXISTS read_at timestamptz`,
     `CREATE INDEX IF NOT EXISTS reservation_messages_ticket_idx
        ON reservation_messages (ticket_id, created_at, id)`,
     `CREATE TABLE IF NOT EXISTS host_reports (
@@ -206,6 +213,7 @@ async function boot() {
     },
   });
 
+  const notify = await registerPush(app, pool, 'events');
   app.post('/v1/events/media', async (req) => {
     const user = requireAuth(req);
     const { scope } = z.object({
@@ -349,7 +357,7 @@ async function boot() {
        JOIN categories c ON c.id = e.category_id
        WHERE ${clauses.join(' AND ')}
          AND o.suspended_at IS NULL
-       ORDER BY e.starts_at ASC
+       ORDER BY e.created_at DESC, e.id DESC
        LIMIT 200`,
       params,
     );
@@ -440,6 +448,7 @@ async function boot() {
       ],
     );
     if (!res.rowCount) throw new AppError('Organizer suspended', 403, 'suspended');
+    void notify('ops', 'Event awaiting review');
     return mapEvent(await enrichEvent(res.rows[0]), {
       includeCheckInCode: true,
       includeLicence: true,
@@ -579,6 +588,7 @@ async function boot() {
       );
       return res.rows[0];
     });
+    if (row.status === 'pending') void notify('ops', 'Event awaiting review');
     return mapEvent(await enrichEvent(row), { includeLicence: true });
   });
 
@@ -623,6 +633,7 @@ async function boot() {
       );
       return res.rows[0];
     });
+    if (row.status === 'pending') void notify('ops', 'Event awaiting review');
     return mapEvent(await enrichEvent(row), { includeLicence: true });
   });
 
@@ -646,7 +657,7 @@ async function boot() {
        JOIN organizers o ON o.id = e.organizer_id
        JOIN categories c ON c.id = e.category_id
        WHERE e.organizer_id = $1
-       ORDER BY e.starts_at DESC`,
+       ORDER BY e.created_at DESC, e.id DESC`,
       [user.sub],
     );
     return {
@@ -659,7 +670,7 @@ async function boot() {
   app.get('/v1/events/my-tickets', async (req) => {
     const user = requireAuth(req);
     const res = await pool.query(
-      `SELECT t.*, e.title, e.venue_name, e.subcity, e.starts_at, e.status AS event_status,
+      `SELECT t.*, (SELECT count(*)::int FROM reservation_messages m WHERE m.ticket_id=t.id AND m.sender_id<>t.user_id AND m.read_at IS NULL) AS unread, e.title, e.venue_name, e.subcity, e.starts_at, e.status AS event_status,
               e.price_etb, e.payment_mode, e.check_in_code AS event_check_in_code
        FROM tickets t
        JOIN events e ON e.id = t.event_id
@@ -673,6 +684,10 @@ async function boot() {
         eventId: r.event_id,
         userId: r.user_id,
         qty: r.qty,
+        guestCodes: r.status === 'pending' ? [] : r.guest_codes,
+        admitted: r.status === 'checked_in' ? [r.ticket_code, ...r.guest_codes] : r.admitted,
+        review: r.review,
+        unread: r.unread,
         status: r.status,
         ticketCode: r.status === 'pending' ? '' : r.ticket_code,
         createdAt: r.created_at,
@@ -715,8 +730,8 @@ async function boot() {
       }
 
       const result = await db.query(
-        `INSERT INTO tickets (id, event_id, user_id, qty, status, ticket_code)
-         VALUES ($1,$2,$3,$4,$5,$6)
+        `INSERT INTO tickets (id, event_id, user_id, qty, status, ticket_code, guest_codes)
+         VALUES ($1,$2,$3,$4,$5,$6,ARRAY(SELECT upper(left(replace(gen_random_uuid()::text,'-',''),16)) FROM generate_series(2,$4::int)))
          RETURNING *`,
         [crypto.randomUUID(), id, user.sub, body.qty,
           event.payment_mode === 'prepaid' ? 'pending' : 'reserved', `MK-${randomCode(8)}`],
@@ -739,7 +754,7 @@ async function boot() {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const res = await pool.query(
       `UPDATE tickets SET status = 'cancelled'
-       WHERE event_id = $1 AND user_id = $2 AND status IN ('pending', 'reserved')
+       WHERE event_id = $1 AND user_id = $2 AND status IN ('pending', 'reserved') AND cardinality(admitted)=0
        RETURNING *`,
       [id, user.sub],
     );
@@ -759,7 +774,7 @@ async function boot() {
       throw new AppError('Forbidden', 403, 'forbidden');
     }
     const res = await pool.query(
-      `SELECT * FROM tickets
+      `SELECT t.*, (SELECT count(*)::int FROM reservation_messages m WHERE m.ticket_id=t.id AND m.sender_id=t.user_id AND m.read_at IS NULL) AS unread FROM tickets t
        WHERE event_id = $1 AND status <> 'cancelled'
        ORDER BY created_at ASC`,
       [id],
@@ -770,6 +785,10 @@ async function boot() {
         eventId: r.event_id,
         userId: r.user_id,
         qty: r.qty,
+        guestCodes: r.status === 'pending' ? [] : r.guest_codes,
+        admitted: r.status === 'checked_in' ? [r.ticket_code, ...r.guest_codes] : r.admitted,
+        review: r.review,
+        unread: r.unread,
         status: r.status,
         ticketCode: r.status === 'pending' ? '' : r.ticket_code,
         doorId: r.door_id ?? null,
@@ -820,7 +839,11 @@ async function boot() {
       `SELECT * FROM reservation_messages WHERE ticket_id = $1 ORDER BY created_at, id`,
       [ticketId],
     );
-    return { items: result.rows.map(mapReservationMessage) };
+    if ((req.query as {read?: string}).read === 'true' && result.rows.length) {
+      await pool.query(`UPDATE reservation_messages SET read_at=NOW() WHERE ticket_id=$1 AND sender_id<>$2 AND read_at IS NULL AND id=ANY($3::uuid[])`,
+        [ticketId,user.sub,result.rows.map(m => m.id)]);
+    }
+    return { items: result.rows.map(row => ({ ...mapReservationMessage(row), mine: row.sender_id === user.sub })) };
   });
 
   app.post('/v1/events/reservations/:ticketId/messages', async (req) => {
@@ -831,7 +854,7 @@ async function boot() {
       mediaId: mediaIdSchema.optional(),
     }).refine((msg) => msg.text.length > 0 || msg.mediaId !== undefined).parse(req.body ?? {});
 
-    await requireReservationParticipant(ticketId, user.sub);
+    const recipient = await requireReservationParticipant(ticketId, user.sub);
     if (body.mediaId) await assertMedia(pool, user.sub, 'payment', [body.mediaId]);
     const result = await pool.query(
       `INSERT INTO reservation_messages (id, ticket_id, sender_id, body, media_id)
@@ -839,13 +862,27 @@ async function boot() {
        ON CONFLICT (media_id) DO NOTHING RETURNING *`,
       [crypto.randomUUID(), ticketId, user.sub, body.text, body.mediaId ?? null],
     );
-    if (result.rowCount) return mapReservationMessage(result.rows[0]);
+    if (result.rowCount) {
+      void notify(recipient, 'New reservation message');
+      return mapReservationMessage(result.rows[0]);
+    }
     const prior = await pool.query(
       `SELECT * FROM reservation_messages WHERE media_id = $1 AND ticket_id = $2 AND sender_id = $3`,
       [body.mediaId, ticketId, user.sub],
     );
     if (!prior.rowCount) throw new AppError('Screenshot is already attached', 409, 'invalid_media');
     return mapReservationMessage(prior.rows[0]);
+  });
+
+  app.post('/v1/events/reservations/:ticketId/review', async (req) => {
+    const user = requireAuth(req);
+    const { ticketId } = z.object({ ticketId: z.string().uuid() }).parse(req.params);
+    const { text } = z.object({ text: z.string().trim().min(1).max(1000) }).parse(req.body);
+    const result = await pool.query(
+      `UPDATE tickets SET review=$3 WHERE id=$1 AND user_id=$2
+       AND (status='checked_in' OR cardinality(admitted)>0)`, [ticketId,user.sub,text]);
+    if (!result.rowCount) throw new AppError('Check in before reviewing', 403, 'attendance_required');
+    return { ok: true };
   });
 
   app.post('/v1/events/events/:id/report-host', async (req) => {
@@ -860,11 +897,12 @@ async function boot() {
     if (result.rows[0].organizer_id === user.sub) {
       throw new AppError('You cannot report your own event', 400, 'own_event');
     }
-    await pool.query(
+    const report = await pool.query(
       `INSERT INTO host_reports (id, event_id, reporter_id, reason) VALUES ($1,$2,$3,$4)
        ON CONFLICT (event_id, reporter_id) WHERE action IS NULL DO NOTHING`,
       [crypto.randomUUID(), id, user.sub, reason],
     );
+    if (report.rowCount) void notify('ops', 'New host report');
     return { ok: true };
   });
 
@@ -931,7 +969,7 @@ async function boot() {
       ticket = res.rows[0];
     } else if (body.ticketCode) {
       const res = await pool.query(
-        `SELECT * FROM tickets WHERE ticket_code = $1 AND event_id = $2`,
+        `SELECT * FROM tickets WHERE (ticket_code = $1 OR $1 = ANY(guest_codes)) AND event_id = $2`,
         [body.ticketCode.trim().toUpperCase(), id],
       );
       ticket = res.rows[0];
@@ -954,17 +992,26 @@ async function boot() {
         alreadyCheckedIn: true,
       };
     }
+    const admissionCode = body.ticketId ? ticket.ticket_code : body.ticketCode!.trim().toUpperCase();
+    if (ticket.admitted.includes(admissionCode)) return { id: ticket.id, alreadyCheckedIn: true };
     const updated = await pool.query(
       `UPDATE tickets SET
-         status = 'checked_in',
+         admitted = array_append(admitted,$4),
+         status = CASE WHEN cardinality(admitted)+1 = qty THEN 'checked_in' ELSE 'reserved' END,
          door_id = $2,
          checked_in_at = NOW(),
          checked_in_by = $3
-       WHERE id = $1 AND status = 'reserved'
+       WHERE id = $1 AND status = 'reserved' AND NOT ($4 = ANY(admitted))
        RETURNING *`,
-      [ticket.id, doorId, user.sub],
+      [ticket.id, doorId, user.sub, admissionCode],
     );
-    if (!updated.rowCount) throw new AppError('Ticket status changed', 409, 'ticket_changed');
+    if (!updated.rowCount) {
+      const current = await pool.query('SELECT status, admitted FROM tickets WHERE id=$1', [ticket.id]);
+      if (current.rows[0]?.admitted.includes(admissionCode)) {
+        return { id: ticket.id, alreadyCheckedIn: true };
+      }
+      throw new AppError('Ticket status changed', 409, 'ticket_changed');
+    }
     return {
       id: updated.rows[0].id,
       status: updated.rows[0].status,
@@ -1083,15 +1130,16 @@ async function boot() {
 
 async function requireReservationParticipant(ticketId: string, userId: string) {
   const result = await pool.query(
-    `SELECT 1 FROM tickets t JOIN events e ON e.id = t.event_id
+    `SELECT CASE WHEN t.user_id=$2 THEN e.organizer_id ELSE t.user_id END AS recipient FROM tickets t JOIN events e ON e.id = t.event_id
      WHERE t.id = $1 AND e.payment_mode = 'prepaid' AND $2 IN (t.user_id, e.organizer_id)`,
     [ticketId, userId],
   );
   if (!result.rowCount) throw new AppError('Reservation not found', 404, 'not_found');
+  return result.rows[0].recipient as string;
 }
 
 function mapReservationMessage(row: Record<string, unknown>) {
-  return { id: row.id, senderId: row.sender_id, text: row.body, mediaId: row.media_id };
+  return { id: row.id, senderId: row.sender_id, text: row.body, mediaId: row.media_id, read: row.read_at != null };
 }
 
 function validatePayment(price: number, mode: string) {
@@ -1242,6 +1290,8 @@ async function seed() {
     ['community', 'Community', 'groups'],
     ['nightlife', 'Nightlife', 'nightlife'],
     ['family', 'Family', 'family'],
+    ['cinema-theatre', 'Cinema and Theatre', 'theaters'],
+    ['bazaar-exhibition', 'Bazaar and Exhibition', 'storefront'],
   ];
   for (const [id, name, icon] of cats) {
     await pool.query(

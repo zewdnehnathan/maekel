@@ -120,7 +120,11 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
     }
   }
 
-  Future<void> _doCheckIn(String eventId, {String? ticketId}) async {
+  Future<void> _doCheckIn(
+    String eventId, {
+    String? ticketId,
+    String? guestCode,
+  }) async {
     final door = _doorId.text.trim();
     if (door.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -130,11 +134,11 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       );
       return;
     }
-    final code = _checkIn.text.trim();
+    final code = guestCode ?? _checkIn.text.trim();
     if (ticketId == null && code.isEmpty) return;
     try {
       await _persistDoorId(eventId);
-      await ref
+      final admitted = await ref
           .read(eventsRepositoryProvider)
           .checkIn(
             eventId,
@@ -149,7 +153,13 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       if (!mounted) return;
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.eventsCheckedIn)),
+        SnackBar(
+          content: Text(
+            admitted
+                ? AppLocalizations.of(context)!.eventsCheckedIn
+                : AppLocalizations.of(context)!.eventsAlreadyCheckedIn,
+          ),
+        ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -446,6 +456,31 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                                           l10n.eventsCheckedInAtDoor(a.doorId!),
                                       ].join(' · '),
                                     ),
+                                    if (a.review != null) Text(a.review!),
+                                    if (a.qty > 1 &&
+                                        a.ticketCode.isNotEmpty) ...[
+                                      Text(
+                                        '${l10n.eventsCheckedIn} ${a.admitted.length}/${a.qty}',
+                                      ),
+                                      for (final code in [
+                                        a.ticketCode,
+                                        ...a.guestCodes,
+                                      ])
+                                        TextButton.icon(
+                                          onPressed: a.admitted.contains(code)
+                                              ? null
+                                              : () => _doCheckIn(
+                                                  e.id,
+                                                  guestCode: code,
+                                                ),
+                                          icon: Icon(
+                                            a.admitted.contains(code)
+                                                ? Icons.check_circle
+                                                : Icons.login,
+                                          ),
+                                          label: Text(code),
+                                        ),
+                                    ],
                                     if (a.status == TicketStatus.pending &&
                                         [
                                           EventStatus.approved,
@@ -466,14 +501,21 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                                         EventPaymentMode.prepaid)
                                       IconButton(
                                         tooltip: l10n.eventsChatAttendee,
-                                        icon: const Icon(Icons.chat_outlined),
+                                        icon: Badge(
+                                          isLabelVisible: a.unread > 0,
+                                          label: Text(a.unread.toString()),
+                                          child: const Icon(
+                                            Icons.chat_outlined,
+                                          ),
+                                        ),
                                         onPressed: () => openReservationChat(
                                           context,
                                           a.id,
                                           isHost: true,
                                         ),
                                       ),
-                                    if (a.status == TicketStatus.reserved)
+                                    if (a.status == TicketStatus.reserved &&
+                                        a.qty == 1)
                                       IconButton(
                                         tooltip: l10n.eventsCheckIn,
                                         icon: const Icon(Icons.done),

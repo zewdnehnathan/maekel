@@ -51,8 +51,8 @@ class ApiMarketRepository implements MarketRepository {
 
   Future<void> _mergeMyAds() async {
     final myAds = await _client.get('/v1/market/my-ads', auth: true);
-    for (final raw in ((myAds as Map)['items'] as List)
-        .cast<Map<String, dynamic>>()) {
+    for (final raw
+        in ((myAds as Map)['items'] as List).cast<Map<String, dynamic>>()) {
       final ad = _parseAd(raw);
       final idx = _ads.indexWhere((a) => a.id == ad.id);
       if (idx >= 0) {
@@ -63,14 +63,19 @@ class ApiMarketRepository implements MarketRepository {
     }
   }
 
+  Future<void> refreshInbox() async {
+    await _refreshThreads();
+    _notify();
+  }
+
   Future<void> _refreshThreads() async {
     final threads = await _client.get('/v1/chat/threads', auth: true);
     _threads
       ..clear()
       ..addAll(
-        ((threads as Map)['items'] as List)
-            .cast<Map<String, dynamic>>()
-            .map(_parseThread),
+        ((threads as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+          _parseThread,
+        ),
       );
   }
 
@@ -89,9 +94,9 @@ class ApiMarketRepository implements MarketRepository {
       _categories
         ..clear()
         ..addAll(
-          ((catsRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseCategory),
+          ((catsRaw as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+            _parseCategory,
+          ),
         );
       _sellers
         ..clear()
@@ -145,30 +150,31 @@ class ApiMarketRepository implements MarketRepository {
       _favoriteIds
         ..clear()
         ..addAll(
-          ((favs as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map((a) => a['id'] as String),
+          ((favs as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+            (a) => a['id'] as String,
+          ),
         );
 
       await _mergeMyAds();
       await _refreshThreads();
 
       try {
-        final sellerRaw =
-            await _client.get('/v1/market/me/seller', auth: true);
+        final sellerRaw = await _client.get('/v1/market/me/seller', auth: true);
         _mySeller = _parseSeller(sellerRaw as Map<String, dynamic>);
         _upsertSeller(_mySeller!);
       } catch (_) {}
 
       try {
-        final notes =
-            await _client.get('/v1/market/me/notifications', auth: true);
+        final notes = await _client.get(
+          '/v1/market/me/notifications',
+          auth: true,
+        );
         _notifications
           ..clear()
           ..addAll(
-            ((notes as Map)['items'] as List)
-                .cast<Map<String, dynamic>>()
-                .map(_parseNotification),
+            ((notes as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+              _parseNotification,
+            ),
           );
       } catch (_) {}
 
@@ -236,7 +242,8 @@ class ApiMarketRepository implements MarketRepository {
   @override
   Future<MarketAd?> fetchAd(String id) async {
     try {
-      final raw = await _client.get('/v1/market/ads/$id') as Map<String, dynamic>;
+      final raw =
+          await _client.get('/v1/market/ads/$id') as Map<String, dynamic>;
       final ad = _parseAd(raw);
       final idx = _ads.indexWhere((a) => a.id == ad.id);
       if (idx >= 0) {
@@ -246,9 +253,9 @@ class ApiMarketRepository implements MarketRepository {
       }
       // Ensure seller is cached for detail (phone redact rules apply).
       try {
-        final sellerRaw =
-            await _client.get('/v1/market/sellers/${ad.sellerId}')
-                as Map<String, dynamic>;
+        final sellerRaw = await _client.get(
+          '/v1/market/sellers/${ad.sellerId}',
+        ) as Map<String, dynamic>;
         _upsertSeller(_parseSeller(sellerRaw));
       } catch (_) {}
       _notify();
@@ -260,7 +267,9 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   List<MarketAd> searchAds(MarketFilters filters) {
-    Iterable<MarketAd> result = _ads.where((a) => a.status == AdStatus.approved);
+    Iterable<MarketAd> result = _ads.where(
+      (a) => a.status == AdStatus.approved,
+    );
     if (filters.categoryId != null) {
       result = result.where((a) => a.categoryId == filters.categoryId);
     }
@@ -287,7 +296,9 @@ class ApiMarketRepository implements MarketRepository {
     final list = result.toList();
     switch (filters.sort) {
       case AdSort.topRated:
-        list.sort((a, b) => compareAdsBySellerRating(a, b, _sellerRatingAverages));
+        list.sort(
+          (a, b) => compareAdsBySellerRating(a, b, _sellerRatingAverages),
+        );
       case AdSort.newest:
         list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case AdSort.priceLow:
@@ -443,9 +454,10 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   Future<MarketSeller> getMySeller() async {
-    final raw =
-        await _client.get('/v1/market/me/seller', auth: true)
-            as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/market/me/seller',
+      auth: true,
+    ) as Map<String, dynamic>;
     _mySeller = _parseSeller(raw);
     _upsertSeller(_mySeller!);
     _notify();
@@ -475,14 +487,13 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   Future<List<SellerNotification>> getNotifications() async {
-    final raw =
-        await _client.get('/v1/market/me/notifications', auth: true);
+    final raw = await _client.get('/v1/market/me/notifications', auth: true);
     _notifications
       ..clear()
       ..addAll(
-        ((raw as Map)['items'] as List)
-            .cast<Map<String, dynamic>>()
-            .map(_parseNotification),
+        ((raw as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+          _parseNotification,
+        ),
       );
     _notify();
     return List.unmodifiable(_notifications);
@@ -490,9 +501,10 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   Future<MarketOpsQueue> getOpsQueue() async {
-    final raw =
-        await _client.get('/v1/market/ops/queue', auth: true)
-            as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/market/ops/queue',
+      auth: true,
+    ) as Map<String, dynamic>;
     final pending = ((raw['pendingAds'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
         .map(_parseAd)
@@ -533,10 +545,7 @@ class ApiMarketRepository implements MarketRepository {
     await _client.post(
       '/v1/market/ops/reports/$reportId/resolve',
       auth: true,
-      body: {
-        'action': action,
-        if (note != null) 'note': note,
-      },
+      body: {'action': action, if (note != null) 'note': note},
     );
   }
 
@@ -549,10 +558,7 @@ class ApiMarketRepository implements MarketRepository {
     await _client.post(
       '/v1/market/ops/sellers/$sellerId/suspend',
       auth: true,
-      body: {
-        'suspended': suspended,
-        if (note != null) 'note': note,
-      },
+      body: {'suspended': suspended, if (note != null) 'note': note},
     );
   }
 
@@ -653,10 +659,11 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   List<ChatThread> getThreadsForUser(String userId) {
-    final list = _threads
-        .where((t) => t.buyerId == userId || t.sellerId == userId)
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final list =
+        _threads
+            .where((t) => t.buyerId == userId || t.sellerId == userId)
+            .toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return list;
   }
 
@@ -726,11 +733,15 @@ class ApiMarketRepository implements MarketRepository {
     );
   }
 
-  Future<void> loadMessages(String threadId) async {
+  Future<void> loadMessages(String threadId, {bool read = false}) async {
     final raw = await _client.get(
       '/v1/chat/threads/$threadId/messages',
       auth: true,
+      query: {'read': '$read'},
     );
+    final index = _threads.indexWhere((t) => t.id == threadId);
+    if (read && index >= 0)
+      _threads[index] = _threads[index].copyWith(unread: 0);
     _messages[threadId] = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseMessage)
@@ -742,7 +753,11 @@ class ApiMarketRepository implements MarketRepository {
     // Category taxonomy fallback until API refresh; no demo sellers/ads.
     _categories.addAll(const [
       MarketCategory(id: 'phones', name: 'Phones & Tablets', iconName: 'phone'),
-      MarketCategory(id: 'electronics', name: 'Electronics', iconName: 'devices'),
+      MarketCategory(
+        id: 'electronics',
+        name: 'Electronics',
+        iconName: 'devices',
+      ),
       MarketCategory(id: 'vehicles', name: 'Vehicles', iconName: 'car'),
       MarketCategory(id: 'property', name: 'Property', iconName: 'home'),
       MarketCategory(
@@ -838,6 +853,7 @@ class ApiMarketRepository implements MarketRepository {
       adId: j['adId'] as String,
       buyerId: j['buyerId'] as String,
       sellerId: j['sellerId'] as String,
+      unread: j['unread'] as int? ?? 0,
       lastMessage: j['lastMessage'] as String?,
       updatedAt: DateTime.parse(j['updatedAt'].toString()),
     );
@@ -849,6 +865,7 @@ class ApiMarketRepository implements MarketRepository {
       threadId: j['threadId'] as String,
       senderId: j['senderId'] as String,
       body: j['body'] as String,
+      read: j['read'] == true,
       sentAt: DateTime.parse(j['sentAt'].toString()),
     );
   }

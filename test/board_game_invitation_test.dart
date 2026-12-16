@@ -34,6 +34,15 @@ void main() {
       await tester.pump();
       expect(find.text('Your turn'), findsOneWidget);
       expect(find.byType(MultiplayerBoard), findsOneWidget);
+      api.moved = true;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      final board = tester.widget<MultiplayerBoard>(
+        find.byType(MultiplayerBoard),
+      );
+      expect(board.match.board[33], 1);
+      expect(board.match.board[40], 0);
+      expect(board.match.turn, -1);
     });
   }
 
@@ -63,7 +72,7 @@ void main() {
     await tester.tap(find.text('Knight'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-      semantics.dispose();
+    semantics.dispose();
     expect(api.submittedMove, (from: 8, to: 0, promotion: 'n'));
   });
 }
@@ -74,6 +83,7 @@ class _BoardGameApi extends GamesApi {
   final BoardGame expectedGame;
   bool accepted = false;
   bool promoting = false;
+  bool moved = false;
   BoardGameMove? submittedMove;
 
   @override
@@ -89,7 +99,13 @@ class _BoardGameApi extends GamesApi {
   @override
   Future<BoardGameMatch> fetchBoardGameMatch(BoardGame game, String id) async {
     expect(game, expectedGame);
-    final board = List.filled(64, 0)..[promoting ? 8 : 40] = 1;
+    final board = List.filled(64, 0)
+      ..[promoting
+              ? 8
+              : moved
+              ? 33
+              : 40] =
+          1;
     final moves = promoting
         ? [
             for (final piece in ['q', 'r', 'b', 'n'])
@@ -103,9 +119,13 @@ class _BoardGameApi extends GamesApi {
       'side': 1,
       'opponentPhoneTail': '0002',
       'status': accepted ? 'active' : 'pending',
-      'version': accepted ? 1 : 0,
+      'version': moved
+          ? 2
+          : accepted
+          ? 1
+          : 0,
       'board': board,
-      'turn': 1,
+      'turn': moved ? -1 : 1,
       'forcedFrom': null,
       'result': null,
       'legalMoves': accepted ? moves : [],

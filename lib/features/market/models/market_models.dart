@@ -199,8 +199,9 @@ class MarketAd {
       photoUrls: photoUrls ?? this.photoUrls,
       status: status ?? this.status,
       createdAt: createdAt,
-      rejectReason:
-          clearRejectReason ? null : (rejectReason ?? this.rejectReason),
+      rejectReason: clearRejectReason
+          ? null
+          : (rejectReason ?? this.rejectReason),
       attributes: attributes ?? this.attributes,
     );
   }
@@ -213,6 +214,7 @@ class ChatThread {
     required this.buyerId,
     required this.sellerId,
     required this.updatedAt,
+    this.unread = 0,
     this.lastMessage,
   });
 
@@ -221,6 +223,7 @@ class ChatThread {
   final String buyerId;
   final String sellerId;
   final DateTime updatedAt;
+  final int unread;
   final String? lastMessage;
 
   String participantLabel(AppLocalizations l10n, String? userId, String? name) {
@@ -234,13 +237,14 @@ class ChatThread {
     return isBuyer ? '$name · $fallback' : name;
   }
 
-  ChatThread copyWith({DateTime? updatedAt, String? lastMessage}) {
+  ChatThread copyWith({DateTime? updatedAt, String? lastMessage, int? unread}) {
     return ChatThread(
       id: id,
       adId: adId,
       buyerId: buyerId,
       sellerId: sellerId,
       updatedAt: updatedAt ?? this.updatedAt,
+      unread: unread ?? this.unread,
       lastMessage: lastMessage ?? this.lastMessage,
     );
   }
@@ -253,6 +257,7 @@ class ChatMessage {
     required this.senderId,
     required this.body,
     required this.sentAt,
+    this.read = false,
   });
 
   final String id;
@@ -260,6 +265,7 @@ class ChatMessage {
   final String senderId;
   final String body;
   final DateTime sentAt;
+  final bool read;
 }
 
 class AdReport {

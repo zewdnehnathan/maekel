@@ -4842,6 +4842,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Listing conversations'**
   String get marketListingMessages;
+
+  /// No description provided for @eventsReviewEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Review event'**
+  String get eventsReviewEvent;
+
+  /// No description provided for @eventsAlreadyCheckedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Already checked in'**
+  String get eventsAlreadyCheckedIn;
+
+  /// No description provided for @notificationsEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable notifications'**
+  String get notificationsEnable;
+
+  /// No description provided for @notificationsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications enabled'**
+  String get notificationsEnabled;
+
+  /// No description provided for @notificationsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are unavailable. Check permission in your device settings or contact support.'**
+  String get notificationsUnavailable;
 }
 
 class _AppLocalizationsDelegate

@@ -46,7 +46,9 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
     _poll = Timer.periodic(
       const Duration(seconds: 3),
       (_) => unawaited(_load()),
@@ -66,7 +68,13 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
     try {
       final messages = await ref
           .read(eventsRepositoryProvider)
-          .getReservationMessages(widget.ticketId);
+          .getReservationMessages(
+            widget.ticketId,
+            read:
+                ModalRoute.of(context)?.isCurrent == true &&
+                WidgetsBinding.instance.lifecycleState ==
+                    AppLifecycleState.resumed,
+          );
       if (mounted)
         setState(() {
           _messages = messages;
@@ -140,35 +148,53 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
                       final message = messages[messages.length - index - 1];
-                      final mine = message.senderId == userId;
+                      final mine = message.mine ?? (message.senderId == userId);
                       return Align(
                         alignment: mine
                             ? Alignment.centerRight
                             : Alignment.centerLeft,
-                        child: Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (message.text.isNotEmpty) Text(message.text),
-                                if (message.mediaId != null)
-                                  TextButton.icon(
-                                    onPressed: () => showEventScreenshot(
-                                      context,
-                                      ref,
-                                      message.mediaId!,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * .72,
+                          ),
+                          child: Card(
+                            color: mine
+                                ? Theme.of(context)
+                                      .colorScheme
+                                      .secondaryContainer
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (message.text.isNotEmpty)
+                                    Text(message.text),
+                                  if (mine)
+                                    Icon(
+                                      message.read
+                                          ? Icons.done_all
+                                          : Icons.done,
+                                      size: 14,
                                     ),
-                                    icon: const Icon(Icons.image_outlined),
-                                    label: Text(
-                                      l10n.eventsViewPaymentScreenshot,
+                                  if (message.mediaId != null)
+                                    TextButton.icon(
+                                      onPressed: () => showEventScreenshot(
+                                        context,
+                                        ref,
+                                        message.mediaId!,
+                                      ),
+                                      icon: const Icon(Icons.image_outlined),
+                                      label: Text(
+                                        l10n.eventsViewPaymentScreenshot,
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),

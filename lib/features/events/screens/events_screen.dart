@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,9 +49,9 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
       _error = null;
     });
     try {
-      await ref.read(eventsRepositoryProvider).refreshCatalog(
-            filters: ref.read(eventsFiltersProvider),
-          );
+      await ref
+          .read(eventsRepositoryProvider)
+          .refreshCatalog(filters: ref.read(eventsFiltersProvider));
       if (!mounted) return;
       setState(() => _loading = false);
     } on ApiException catch (e) {
@@ -247,9 +249,7 @@ class _EventCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const ColoredBox(
                         color: MaekelColors.panelLift,
-                        child: Center(
-                          child: Icon(Icons.broken_image_outlined),
-                        ),
+                        child: Center(child: Icon(Icons.broken_image_outlined)),
                       ),
                     ),
                   ),
@@ -266,18 +266,16 @@ class _EventCard extends StatelessWidget {
                   ),
                   Text(
                     event.priceLabelLocalized(l10n),
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: MaekelColors.events,
-                        ),
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: MaekelColors.events),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
                 '$when · ${localizedPlace(l10n, event.subcity)}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: MaekelColors.muted,
-                    ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: MaekelColors.muted),
               ),
               const SizedBox(height: 4),
               Text(
@@ -290,10 +288,10 @@ class _EventCard extends StatelessWidget {
                     ? l10n.eventsSoldOut
                     : l10n.eventsSeatsLeft(event.seatsLeft),
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: event.isSoldOut
-                          ? MaekelColors.danger
-                          : MaekelColors.signal,
-                    ),
+                  color: event.isSoldOut
+                      ? MaekelColors.danger
+                      : MaekelColors.signal,
+                ),
               ),
             ],
           ),
@@ -319,7 +317,9 @@ String _formatWhen(DateTime dt, AppLocalizations l10n) {
     l10n.eventsMonthNov,
     l10n.eventsMonthDec,
   ];
-  final hh = local.hour.toString().padLeft(2, '0');
-  final mm = local.minute.toString().padLeft(2, '0');
-  return '${months[local.month - 1]} ${local.day}, $hh:$mm';
+  final time = DateFormat(
+    'h:mm a',
+    DateFormat.localeExists(l10n.localeName) ? l10n.localeName : 'en',
+  ).format(local);
+  return '${months[local.month - 1]} ${local.day}, $time';
 }

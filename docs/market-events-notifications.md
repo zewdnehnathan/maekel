@@ -1,0 +1,13 @@
+# Market and Events notifications
+
+The app registers devices separately with chat, market, and events services. Incoming chat messages alert the recipient. New listings, event submissions, and reports alert the corresponding operations roles. Users enable notifications from Home. Foreground messages appear in the app, and background messages use the operating system notification UI.
+
+Configure the Firebase application for each platform. Supply FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID, and FIREBASE_PROJECT_ID through Flutter dart defines. Web builds also require FIREBASE_VAPID_KEY. The web worker is bundled at push/messages.js and supports deployments under a URL subdirectory.
+
+Native Android builds require the Firebase Android application configuration for et.maekel.maekel, including google-services.json and its Gradle integration. Native iOS builds require the matching GoogleService-Info.plist and APNs credentials uploaded to Firebase. Enable Push Notifications in the signing profile. The repository includes the push entitlement and background notification mode. Test with the signed build on a physical device.
+
+On the backend, set `GOOGLE_APPLICATION_CREDENTIALS` to the securely mounted Firebase service-account file, or set `FIREBASE_SERVICE_ACCOUNT_JSON` to the JSON contents in a hosted secret. The local key for this project is stored at `.secrets/firebase-service-account.json` and is gitignored. Upload its contents as a secret to the backend host instead of committing it. Configure this for each process hosting chat, market, or events. The code uses FCM registration tokens. Notification failures are logged, while the stored messages and unread counts remain available. Push attempts currently use best-effort delivery.
+
+Verify with two accounts and an operations account. Enable notifications, background the receiving app, send both a market message and reservation message, and submit a listing, event, and report. Verify recipient isolation, opening a conversation clears its unread badge, read receipts update on the sender screen, and sign-out stops notifications for that installation.
+
+The generated VAPID pair is stored locally in `.secrets/vapid-public.txt` and `.secrets/vapid-private.txt`. Import that pair from Project settings → Cloud Messaging → Web Push certificates, then pass the public value as `--dart-define=FIREBASE_VAPID_KEY=...`. Firebase documents this import flow in the [Flutter messaging guide](https://firebase.google.com/docs/cloud-messaging/flutter/get-started). The general setup is covered in the [Flutter setup guide](https://firebase.google.com/docs/flutter/setup).

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/locale/fallback_material_localizations.dart';
 import '../core/locale/locale_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../core/widgets/notification_messenger.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -23,6 +24,7 @@ class MaekelApp extends ConsumerWidget {
 
     return MaterialApp.router(
       title: 'Maekel',
+      scaffoldMessengerKey: notificationMessengerKey,
       debugShowCheckedModeBanner: false,
       theme: buildMaekelTheme(),
       themeMode: ThemeMode.dark,

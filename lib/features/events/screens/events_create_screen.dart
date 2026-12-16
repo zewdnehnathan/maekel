@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -507,7 +509,14 @@ class _EventsCreateScreenState extends ConsumerState<EventsCreateScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.eventsStarts),
-            subtitle: Text(_startsAt.toLocal().toString()),
+            subtitle: Text(
+              DateFormat(
+                'y-MM-dd h:mm a',
+                DateFormat.localeExists(l10n.localeName)
+                    ? l10n.localeName
+                    : 'en',
+              ).format(_startsAt.toLocal()),
+            ),
             trailing: TextButton(
               onPressed: _pickDateTime,
               child: Text(l10n.eventsPick),

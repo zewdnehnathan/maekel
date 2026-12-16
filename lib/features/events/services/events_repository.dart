@@ -67,7 +67,7 @@ abstract class EventsRepository {
 
   Future<List<EventAttendee>> getAttendees(String eventId);
   Future<String?> getCheckInCode(String eventId);
-  Future<void> checkIn(
+  Future<bool> checkIn(
     String eventId, {
     String? ticketCode,
     String? ticketId,
@@ -84,13 +84,17 @@ abstract class EventsRepository {
     required String contentType,
   });
   Future<Uint8List> getScreenshot(String id);
-  Future<List<ReservationMessage>> getReservationMessages(String ticketId);
+  Future<List<ReservationMessage>> getReservationMessages(
+    String ticketId, {
+    bool read = false,
+  });
   Future<void> sendReservationMessage(
     String ticketId, {
     String? text,
     String? mediaId,
   });
   Future<void> confirmPayment(String eventId, String ticketId);
+  Future<void> reviewEvent(String ticketId, String text);
   Future<void> reportHost(String eventId, String reason);
   Future<void> resolveHostReport(
     String id,

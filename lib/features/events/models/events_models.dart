@@ -109,6 +109,10 @@ class EventTicket {
     required this.qty,
     required this.status,
     required this.ticketCode,
+    this.guestCodes = const [],
+    this.admitted = const [],
+    this.unread = 0,
+    this.review,
     required this.createdAt,
     this.eventTitle,
     this.venueName,
@@ -125,6 +129,10 @@ class EventTicket {
   final int qty;
   final TicketStatus status;
   final String ticketCode;
+  final List<String> guestCodes;
+  final List<String> admitted;
+  final int unread;
+  final String? review;
   final DateTime createdAt;
   final String? eventTitle;
   final String? venueName;
@@ -143,6 +151,10 @@ class EventAttendee {
     required this.qty,
     required this.status,
     required this.ticketCode,
+    this.guestCodes = const [],
+    this.admitted = const [],
+    this.unread = 0,
+    this.review,
     required this.createdAt,
     this.doorId,
     this.checkedInAt,
@@ -155,6 +167,10 @@ class EventAttendee {
   final int qty;
   final TicketStatus status;
   final String ticketCode;
+  final List<String> guestCodes;
+  final List<String> admitted;
+  final int unread;
+  final String? review;
   final DateTime createdAt;
   final String? doorId;
   final DateTime? checkedInAt;
@@ -193,12 +209,16 @@ class ReservationMessage {
   const ReservationMessage({
     required this.id,
     required this.senderId,
+    this.mine,
+    this.read = false,
     required this.text,
     this.mediaId,
   });
 
   final String id;
   final String senderId;
+  final bool? mine;
+  final bool read;
   final String text;
   final String? mediaId;
 }
@@ -208,11 +228,7 @@ enum EventScreenshotPurpose { licence, payment }
 enum HostReportAction { warn, suspend, dismiss }
 
 class EventFilters {
-  const EventFilters({
-    this.query = '',
-    this.categoryId,
-    this.subcity,
-  });
+  const EventFilters({this.query = '', this.categoryId, this.subcity});
 
   final String query;
   final String? categoryId;

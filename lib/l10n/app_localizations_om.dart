@@ -2679,4 +2679,20 @@ class AppLocalizationsOm extends AppLocalizations {
 
   @override
   String get marketListingMessages => 'Listing conversations';
+
+  @override
+  String get eventsReviewEvent => 'Review event';
+
+  @override
+  String get eventsAlreadyCheckedIn => 'Already checked in';
+
+  @override
+  String get notificationsEnable => 'Enable notifications';
+
+  @override
+  String get notificationsEnabled => 'Notifications enabled';
+
+  @override
+  String get notificationsUnavailable =>
+      'Notifications are unavailable. Check permission in your device settings or contact support.';
 }

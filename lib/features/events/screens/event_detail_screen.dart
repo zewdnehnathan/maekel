@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,7 +77,9 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   }
 
   Future<void> _ensureLoaded() async {
-    final existing = ref.read(eventsRepositoryProvider).getEvent(widget.eventId);
+    final existing = ref
+        .read(eventsRepositoryProvider)
+        .getEvent(widget.eventId);
     if (existing != null) return;
     final repo = ref.read(eventsRepositoryProvider);
     if (repo is ApiEventsRepository) {
@@ -94,10 +98,9 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       _error = null;
     });
     try {
-      final ticket = await ref.read(eventsRepositoryProvider).rsvp(
-            widget.eventId,
-            qty: _qty,
-          );
+      final ticket = await ref
+          .read(eventsRepositoryProvider)
+          .rsvp(widget.eventId, qty: _qty);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -123,7 +126,9 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       await ref.read(eventsRepositoryProvider).cancelRsvp(widget.eventId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.eventsRsvpCancelled)),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.eventsRsvpCancelled),
+        ),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -163,7 +168,10 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       child: event == null
           ? Center(
               child: _error != null
-                  ? Text(_error!, style: const TextStyle(color: MaekelColors.danger))
+                  ? Text(
+                      _error!,
+                      style: const TextStyle(color: MaekelColors.danger),
+                    )
                   : const CircularProgressIndicator(),
             )
           : ListView(
@@ -258,7 +266,10 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: MaekelColors.danger)),
+                  Text(
+                    _error!,
+                    style: const TextStyle(color: MaekelColors.danger),
+                  ),
                 ],
                 const SizedBox(height: 20),
                 if (mine.isNotEmpty) ...[
@@ -287,6 +298,8 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                               ),
                             ),
                           ),
+                          for (final code in mine.first.guestCodes)
+                            SelectableText(code),
                           if (event.paymentMode == EventPaymentMode.prepaid)
                             TextButton.icon(
                               onPressed: () => openReservationChat(
@@ -298,20 +311,24 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                               label: Text(l10n.eventsChatHost),
                             ),
                           if ([
-                            TicketStatus.pending,
-                            TicketStatus.reserved,
-                          ].contains(mine.first.status)) ...[
+                                TicketStatus.pending,
+                                TicketStatus.reserved,
+                              ].contains(mine.first.status) &&
+                              mine.first.admitted.isEmpty) ...[
                             const SizedBox(height: 12),
                             OutlinedButton(
                               onPressed: _busy ? null : _cancel,
-                              child: Text(AppLocalizations.of(context)!.eventsCancelRsvp),
+                              child: Text(
+                                AppLocalizations.of(context)!.eventsCancelRsvp,
+                              ),
                             ),
                           ],
                         ],
                       ),
                     ),
                   ),
-                ] else if (!isOwner && event.status == EventStatus.approved) ...[
+                ] else if (!isOwner &&
+                    event.status == EventStatus.approved) ...[
                   Row(
                     children: [
                       Text(AppLocalizations.of(context)!.qty),
@@ -366,6 +383,6 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
 
 String _formatWhen(DateTime dt) {
   final local = dt.toLocal();
-  return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
-      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ' +
+      DateFormat('h:mm a').format(local);
 }

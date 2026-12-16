@@ -80,17 +80,14 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
     String? reason,
   }) async {
     try {
-      await ref.read(eventsRepositoryProvider).updateEventStatus(
-            event.id,
-            status: status,
-            reason: reason,
-          );
+      await ref
+          .read(eventsRepositoryProvider)
+          .updateEventStatus(event.id, status: status, reason: reason);
       await _load(silent: false);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -197,7 +194,8 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                 const SizedBox(height: 24),
               ],
               Text(
-                AppLocalizations.of(context)!.eventsPending(queue.pending.length),
+                AppLocalizations.of(context)!
+                    .eventsPending(queue.pending.length),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
@@ -291,9 +289,8 @@ class _OpsCard extends ConsumerWidget {
                 onTap: () => _openDetails(context),
                 child: Text(
                   event.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: MaekelColors.signal,
-                      ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: MaekelColors.signal),
                 ),
               ),
               const SizedBox(height: 4),

@@ -1572,5 +1572,10 @@
       }
     }
   },
-  "marketListingMessages": "Listing conversations"
+  "marketListingMessages": "Listing conversations",
+  "eventsReviewEvent": "Review event",
+  "eventsAlreadyCheckedIn": "Already checked in",
+  "notificationsEnable": "Enable notifications",
+  "notificationsEnabled": "Notifications enabled",
+  "notificationsUnavailable": "Notifications are unavailable. Check permission in your device settings or contact support."
 }

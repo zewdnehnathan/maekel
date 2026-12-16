@@ -2,6 +2,7 @@ import multipart from '@fastify/multipart';
 import {
   AppError,
   createPool,
+  registerPush,
   createService,
   databaseUrl,
   env,
@@ -128,6 +129,8 @@ async function boot() {
     port,
     bodyLimit: 12 * 1024 * 1024,
   });
+
+  const notify = await registerPush(app, pool, 'market');
 
   await app.register(multipart, {
     limits: {
@@ -454,6 +457,7 @@ async function boot() {
       ],
     );
 
+    void notify('ops', 'Marketplace listing awaiting review');
     await notifySeller({
       sellerId: user.sub,
       adId: id,
@@ -527,6 +531,7 @@ async function boot() {
     );
 
     if (material) {
+      void notify('ops', 'Marketplace listing awaiting review');
       await notifySeller({
         sellerId: user.sub,
         adId: id,
@@ -711,6 +716,7 @@ async function boot() {
       `INSERT INTO reports (id, ad_id, reporter_id, reason) VALUES ($1,$2,$3,$4)`,
       [reportId, id, user.sub, body.reason],
     );
+    void notify('ops', 'New marketplace report');
     return { id: reportId, ok: true };
   });
 

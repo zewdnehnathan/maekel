@@ -37,12 +37,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       parent: _brandController,
       curve: Curves.easeOutCubic,
     );
-    _brandSlide = Tween<Offset>(
-      begin: const Offset(0, 0.08),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _brandController, curve: Curves.easeOutCubic),
-    );
+    _brandSlide = Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _brandController, curve: Curves.easeOutCubic),
+        );
   }
 
   @override
@@ -106,7 +104,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    AppLocalizations.of(context)!.homeAddisOs.toUpperCase(),
+                                    AppLocalizations.of(context)!.homeAddisOs
+                                        .toUpperCase(),
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelLarge
@@ -138,11 +137,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               ),
                             ),
                             IconButton(
-                              tooltip: AppLocalizations.of(context)!.languageTitle,
+                              tooltip: AppLocalizations.of(context)!
+                                  .languageTitle,
                               onPressed: () => showLanguagePicker(context, ref),
                               style: IconButton.styleFrom(
-                                backgroundColor:
-                                    MaekelColors.panel.withValues(alpha: 0.7),
+                                backgroundColor: MaekelColors.panel.withValues(
+                                  alpha: 0.7,
+                                ),
                                 side: const BorderSide(
                                   color: MaekelColors.glassBorder,
                                 ),
@@ -158,13 +159,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                 context.go(AppRoutes.auth);
                               },
                               style: IconButton.styleFrom(
-                                backgroundColor:
-                                    MaekelColors.panel.withValues(alpha: 0.7),
+                                backgroundColor: MaekelColors.panel.withValues(
+                                  alpha: 0.7,
+                                ),
                                 side: const BorderSide(
                                   color: MaekelColors.glassBorder,
                                 ),
                               ),
-                              icon: const Icon(Icons.power_settings_new_rounded),
+                              icon: const Icon(
+                                Icons.power_settings_new_rounded,
+                              ),
                               color: MaekelColors.signal,
                             ),
                           ],
@@ -172,11 +176,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         const SizedBox(height: 10),
                         Text(
                           AppLocalizations.of(context)!.homeGreeting,
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                color: MaekelColors.muted,
-                              ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: MaekelColors.muted),
                         ),
                         if (session != null) ...[
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.notifications_outlined),
+                              label: Text(
+                                AppLocalizations.of(context)!
+                                    .notificationsEnable,
+                              ),
+                              onPressed: () async {
+                                final enabled = await ref
+                                    .read(authProvider.notifier)
+                                    .enableNotifications();
+                                if (context.mounted)
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        enabled
+                                            ? AppLocalizations.of(context)!
+                                                  .notificationsEnabled
+                                            : AppLocalizations.of(context)!
+                                                  .notificationsUnavailable,
+                                      ),
+                                    ),
+                                  );
+                              },
+                            ),
+                          ),
                           const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -185,17 +215,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             ),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
-                              color: MaekelColors.signal.withValues(alpha: 0.08),
+                              color: MaekelColors.signal.withValues(
+                                alpha: 0.08,
+                              ),
                               border: Border.all(
-                                color:
-                                    MaekelColors.signal.withValues(alpha: 0.28),
+                                color: MaekelColors.signal.withValues(
+                                  alpha: 0.28,
+                                ),
                               ),
                             ),
                             child: Text(
                               '${session.phoneE164}  ·  ${localizedPlace(AppLocalizations.of(context)!, AppConstants.cityName)}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelLarge
+                              style: Theme.of(context).textTheme.labelLarge
                                   ?.copyWith(
                                     color: MaekelColors.signal,
                                     letterSpacing: 0.8,
@@ -220,7 +251,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                       Icons.admin_panel_settings_outlined,
                                       size: 18,
                                     ),
-                                    label: Text(AppLocalizations.of(context)!.adminMarketOps),
+                                    label: Text(
+                                      AppLocalizations.of(context)!
+                                          .adminMarketOps,
+                                    ),
                                   ),
                                 if (session.isFoodOps)
                                   TextButton.icon(
@@ -230,7 +264,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                       Icons.ramen_dining_outlined,
                                       size: 18,
                                     ),
-                                    label: Text(AppLocalizations.of(context)!.foodOps),
+                                    label: Text(
+                                      AppLocalizations.of(context)!.foodOps,
+                                    ),
                                   ),
                                 if (session.isRideOps)
                                   TextButton.icon(
@@ -240,7 +276,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                       Icons.local_taxi_outlined,
                                       size: 18,
                                     ),
-                                    label: Text(AppLocalizations.of(context)!.adminRideOps),
+                                    label: Text(
+                                      AppLocalizations.of(context)!
+                                          .adminRideOps,
+                                    ),
                                   ),
                                 if (session.isEventsOps)
                                   TextButton.icon(
@@ -250,7 +289,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                       Icons.event_available_outlined,
                                       size: 18,
                                     ),
-                                    label: Text(AppLocalizations.of(context)!.eventsOps),
+                                    label: Text(
+                                      AppLocalizations.of(context)!.eventsOps,
+                                    ),
                                   ),
                                 if (session.isPlatformAdmin)
                                   TextButton.icon(
@@ -260,7 +301,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                       Icons.group_outlined,
                                       size: 18,
                                     ),
-                                    label: Text(AppLocalizations.of(context)!.homeStaff),
+                                    label: Text(
+                                      AppLocalizations.of(context)!.homeStaff,
+                                    ),
                                   ),
                               ],
                             ),
@@ -288,7 +331,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       ModuleCard(
                         title: AppLocalizations.of(context)!.moduleMarket,
-                        subtitle: AppLocalizations.of(context)!.moduleMarketDesc,
+                        subtitle: AppLocalizations.of(context)!
+                            .moduleMarketDesc,
                         icon: Icons.hub_rounded,
                         accent: MaekelColors.market,
                         delay: const Duration(milliseconds: 220),
@@ -304,7 +348,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                       ModuleCard(
                         title: AppLocalizations.of(context)!.moduleEvents,
-                        subtitle: AppLocalizations.of(context)!.moduleEventsDesc,
+                        subtitle: AppLocalizations.of(context)!
+                            .moduleEventsDesc,
                         icon: Icons.event_rounded,
                         accent: MaekelColors.events,
                         delay: const Duration(milliseconds: 420),

@@ -53,7 +53,12 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
     final repo = ref.read(marketRepositoryProvider);
     if (repo is! ApiMarketRepository) return;
     try {
-      await repo.loadMessages(widget.threadId);
+      await repo.loadMessages(
+        widget.threadId,
+        read:
+            ModalRoute.of(context)?.isCurrent == true &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      );
       if (mounted && _loadError != null) setState(() => _loadError = null);
     } catch (e) {
       if (mounted) setState(() => _loadError = '$e');
@@ -198,12 +203,26 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: MaekelColors.glassBorder),
                     ),
-                    child: Text(
-                      msg.body,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontSize: 14,
-                        color: isSystem ? MaekelColors.muted : MaekelColors.ink,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          msg.body,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                fontSize: 14,
+                                color: isSystem
+                                    ? MaekelColors.muted
+                                    : MaekelColors.ink,
+                              ),
+                        ),
+                        if (isMine)
+                          Icon(
+                            msg.read ? Icons.done_all : Icons.done,
+                            size: 14,
+                          ),
+                      ],
                     ),
                   ),
                 );

@@ -26,7 +26,8 @@ class BoardGameScreen extends ConsumerStatefulWidget {
   ConsumerState<BoardGameScreen> createState() => _BoardGameScreenState();
 }
 
-class _BoardGameScreenState extends ConsumerState<BoardGameScreen> {
+class _BoardGameScreenState extends ConsumerState<BoardGameScreen>
+    with WidgetsBindingObserver {
   final _phone = TextEditingController();
   final _form = GlobalKey<FormState>();
   Timer? _poll;
@@ -44,12 +45,15 @@ class _BoardGameScreenState extends ConsumerState<BoardGameScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refresh());
     });
     _poll = Timer.periodic(const Duration(seconds: 2), (_) {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
-      if ((lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+      if ((lifecycle == null ||
+              lifecycle == AppLifecycleState.resumed ||
+              lifecycle == AppLifecycleState.inactive) &&
           ModalRoute.of(context)?.isCurrent == true &&
           _match?.status != BoardGameStatus.finished &&
           _match?.status != BoardGameStatus.declined &&
@@ -61,7 +65,16 @@ class _BoardGameScreenState extends ConsumerState<BoardGameScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        ModalRoute.of(context)?.isCurrent == true)
+      unawaited(_refresh());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _phone.dispose();
     super.dispose();

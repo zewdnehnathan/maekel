@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "629262347734",
+    "project_id": "maekel-app-2026",
+    "storage_bucket": "maekel-app-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:629262347734:android:bea71e423021fd76948877",
+        "android_client_info": {
+          "package_name": "et.maekel.maekel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCqGi2ib67isWhgce9OpgtX2JY-RcOnams"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

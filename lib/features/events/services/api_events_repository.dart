@@ -299,10 +299,7 @@ class ApiEventsRepository implements EventsRepository {
 
   @override
   Future<void> cancelRsvp(String eventId) async {
-    await _client.post(
-      '/v1/events/events/$eventId/cancel-rsvp',
-      auth: true,
-    );
+    await _client.post('/v1/events/events/$eventId/cancel-rsvp', auth: true);
     await refreshAuthed();
     await refreshCatalog();
   }
@@ -355,6 +352,10 @@ class ApiEventsRepository implements EventsRepository {
             qty: (j['qty'] as num).toInt(),
             status: parseTicketStatus(j['status'] as String? ?? 'reserved'),
             ticketCode: j['ticketCode'] as String,
+            guestCodes: List<String>.from(j['guestCodes'] ?? const []),
+            admitted: List<String>.from(j['admitted'] ?? const []),
+            unread: j['unread'] as int? ?? 0,
+            review: j['review'] as String?,
             createdAt: parseDt(j['createdAt']) ?? DateTime.now(),
             doorId: j['doorId'] as String?,
             checkedInAt: parseDt(j['checkedInAt']),
@@ -373,13 +374,13 @@ class ApiEventsRepository implements EventsRepository {
   }
 
   @override
-  Future<void> checkIn(
+  Future<bool> checkIn(
     String eventId, {
     String? ticketCode,
     String? ticketId,
     required String doorId,
   }) async {
-    await _client.post(
+    final result = await _client.post(
       '/v1/events/events/$eventId/check-in',
       auth: true,
       body: {
@@ -388,12 +389,15 @@ class ApiEventsRepository implements EventsRepository {
         'doorId': doorId.trim(),
       },
     );
+    return result['alreadyCheckedIn'] != true;
   }
 
   @override
   Future<EventsOpsQueue> getOpsQueue() async {
-    final raw = await _client.get('/v1/events/ops/queue', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/events/ops/queue',
+      auth: true,
+    ) as Map<String, dynamic>;
     final pending = ((raw['pending'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
         .map(_parseEvent)
@@ -453,11 +457,13 @@ class ApiEventsRepository implements EventsRepository {
 
   @override
   Future<List<ReservationMessage>> getReservationMessages(
-    String ticketId,
-  ) async {
+    String ticketId, {
+    bool read = false,
+  }) async {
     final raw = await _client.get(
       '/v1/events/reservations/$ticketId/messages',
       auth: true,
+      query: {'read': '$read'},
     );
     return (raw['items'] as List)
         .cast<Map<String, dynamic>>()
@@ -465,6 +471,8 @@ class ApiEventsRepository implements EventsRepository {
           (j) => ReservationMessage(
             id: j['id'] as String,
             senderId: j['senderId'] as String,
+            mine: j['mine'] as bool?,
+            read: j['read'] == true,
             text: j['text'] as String,
             mediaId: j['mediaId'] as String?,
           ),
@@ -497,6 +505,16 @@ class ApiEventsRepository implements EventsRepository {
   }
 
   @override
+  Future<void> reviewEvent(String ticketId, String text) async {
+    await _client.post(
+      '/v1/events/reservations/$ticketId/review',
+      auth: true,
+      body: {'text': text},
+    );
+    await refreshAuthed();
+  }
+
+  @override
   Future<void> reportHost(String eventId, String reason) async {
     await _client.post(
       '/v1/events/events/$eventId/report-host',
@@ -519,8 +537,10 @@ class ApiEventsRepository implements EventsRepository {
   }
 
   Future<MaekelEvent> fetchEvent(String id) async {
-    final raw = await _client.get('/v1/events/events/$id', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/events/events/$id',
+      auth: true,
+    ) as Map<String, dynamic>;
     final event = _parseEvent(raw);
     _events[id] = event;
     _notify();
@@ -568,6 +588,10 @@ class ApiEventsRepository implements EventsRepository {
       qty: (j['qty'] as num?)?.toInt() ?? 1,
       status: parseTicketStatus(j['status'] as String? ?? 'reserved'),
       ticketCode: j['ticketCode'] as String,
+      guestCodes: List<String>.from(j['guestCodes'] ?? const []),
+      admitted: List<String>.from(j['admitted'] ?? const []),
+      unread: j['unread'] as int? ?? 0,
+      review: j['review'] as String?,
       createdAt: parseDt(j['createdAt']) ?? DateTime.now(),
       eventTitle: j['eventTitle'] as String?,
       venueName: j['venueName'] as String?,

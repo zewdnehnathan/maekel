@@ -78,7 +78,8 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              t.eventTitle ?? AppLocalizations.of(context)!.eventsTitle,
+                              t.eventTitle ??
+                                  AppLocalizations.of(context)!.eventsTitle,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 6),
@@ -98,14 +99,70 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                     t.subcity!,
                                   ),
                                 if (t.eventStatus == EventStatus.cancelled)
-                                  EventStatus.cancelled.localized(AppLocalizations.of(context)!)
+                                  EventStatus.cancelled.localized(
+                                    AppLocalizations.of(context)!,
+                                  )
                                 else ...[
                                   'qty ${t.qty}',
-                                  t.status.localized(AppLocalizations.of(context)!),
+                                  t.status.localized(
+                                    AppLocalizations.of(context)!,
+                                  ),
                                 ],
                               ].join(' · '),
                               style: const TextStyle(color: MaekelColors.muted),
                             ),
+                            for (final code in t.guestCodes)
+                              SelectableText(code),
+                            if (t.admitted.isNotEmpty ||
+                                t.status == TicketStatus.checkedIn)
+                              TextButton(
+                                child: Text(
+                                  t.review ??
+                                      AppLocalizations.of(context)!
+                                          .eventsReviewEvent,
+                                ),
+                                onPressed: () async {
+                                  String value = t.review ?? '';
+                                  final review = await showDialog<String>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: Text(
+                                        AppLocalizations.of(context)!
+                                            .eventsReviewEvent,
+                                      ),
+                                      content: TextFormField(
+                                        initialValue: value,
+                                        maxLength: 1000,
+                                        onChanged: (text) => value = text,
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, value.trim()),
+                                          child: Text(
+                                            AppLocalizations.of(context)!.save,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (!context.mounted ||
+                                      review == null ||
+                                      review.isEmpty)
+                                    return;
+                                  try {
+                                    await ref
+                                        .read(eventsRepositoryProvider)
+                                        .reviewEvent(t.id, review);
+                                  } catch (error) {
+                                    if (context.mounted)
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(content: Text('$error')),
+                                          );
+                                  }
+                                },
+                              ),
                             if (t.paymentMode == EventPaymentMode.prepaid)
                               TextButton.icon(
                                 onPressed: () => openReservationChat(
@@ -113,7 +170,11 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                   t.id,
                                   isHost: false,
                                 ),
-                                icon: const Icon(Icons.chat_outlined),
+                                icon: Badge(
+                                  isLabelVisible: t.unread > 0,
+                                  label: Text(t.unread.toString()),
+                                  child: const Icon(Icons.chat_outlined),
+                                ),
                                 label: Text(
                                   AppLocalizations.of(context)!.eventsChatHost,
                                 ),

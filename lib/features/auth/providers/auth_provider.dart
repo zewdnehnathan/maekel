@@ -1,5 +1,13 @@
 import 'dart:async';
 
+import 'package:material_ui/material_ui.dart' show SnackBar, Text;
+
+import '../../../core/widgets/notification_messenger.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -12,6 +20,7 @@ import '../../events/services/api_events_repository.dart';
 import '../../food/services/api_food_repository.dart';
 import '../../market/services/api_market_repository.dart';
 import '../../ride/services/api_ride_repository.dart';
+import '../../../firebase_options.dart';
 
 class AuthSession {
   const AuthSession({
@@ -108,7 +117,11 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() {
     final tokens = _tokens;
     tokens.onExpired = _clearSession;
-    ref.onDispose(() => tokens.onExpired = null);
+    ref.onDispose(() {
+      tokens.onExpired = null;
+      _pushRefresh?.cancel();
+      _pushMessages?.cancel();
+    });
     unawaited(Future.microtask(_restoreSession));
     return const AuthState();
   }
@@ -275,7 +288,115 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  bool _pushInitialized = false;
+  Future<void>? _pushCleanup;
+  StreamSubscription<String>? _pushRefresh;
+  StreamSubscription<RemoteMessage>? _pushMessages;
+  Future<bool> enableNotifications() async {
+    final id = state.session?.userId;
+    return id != null && await _setupPush(id, prompt: true);
+  }
+
+  Future<bool> _setupPush(String userId, {bool prompt = false}) async {
+    if (!kIsWeb &&
+        ![
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+        ].contains(defaultTargetPlatform))
+      return false;
+    const vapid = String.fromEnvironment(
+      'FIREBASE_VAPID_KEY',
+      defaultValue: firebaseWebVapidKey,
+    );
+    if (kIsWeb && vapid.isEmpty) return false;
+    try {
+      await _pushCleanup;
+      if (state.session?.userId != userId) return false;
+      const appId = String.fromEnvironment('FIREBASE_APP_ID');
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: kIsWeb
+              ? firebaseWebOptions
+              : appId.isEmpty
+              ? null
+              : const FirebaseOptions(
+                  apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
+                  appId: appId,
+                  messagingSenderId: String.fromEnvironment(
+                    'FIREBASE_SENDER_ID',
+                  ),
+                  projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
+                ),
+        );
+      }
+      if (state.session?.userId != userId) return false;
+      _pushInitialized = true;
+      final messaging = FirebaseMessaging.instance;
+      final permission = prompt
+          ? await messaging.requestPermission()
+          : await messaging.getNotificationSettings();
+      if (![
+        AuthorizationStatus.authorized,
+        AuthorizationStatus.provisional,
+      ].contains(permission.authorizationStatus))
+        return false;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+        await messaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          sound: true,
+          badge: true,
+        );
+      Future<void> register(String token) async {
+        if (state.session?.userId != userId) return;
+        await Future.wait([
+          for (final service in ['events', 'chat', 'market'])
+            _api.post(
+              '/v1/$service/devices',
+              auth: true,
+              body: {'token': token},
+            ),
+        ]);
+      }
+
+      if (state.session?.userId != userId) return false;
+      await _pushMessages?.cancel();
+      _pushMessages = FirebaseMessaging.onMessage.listen((message) {
+        if (state.session?.userId != userId) return;
+        final body = message.notification?.body;
+        if (body != null) {
+          notificationMessengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text(body)),
+          );
+        }
+      });
+      await _pushRefresh?.cancel();
+      // ignore: deprecated_member_use
+      _pushRefresh = messaging.onTokenRefresh.listen(
+        (token) => register(token).catchError((Object _) {
+          debugPrint('Push registration unavailable');
+        }),
+      );
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS &&
+          await messaging.getAPNSToken() == null)
+        return false;
+      // The server sends to FCM tokens. Keep the token API until both ends migrate to FIDs.
+      // ignore: deprecated_member_use
+      final token = await messaging.getToken(
+        vapidKey: kIsWeb ? vapid : null,
+        serviceWorkerScriptPath: kIsWeb ? 'push/messages.js' : null,
+      );
+      if (token == null) return false;
+      await register(token);
+      return true;
+    } catch (_) {
+      debugPrint('Push messaging unavailable');
+      return false;
+    }
+  }
+
   Future<void> _hydrateRepos(String userId) async {
+    unawaited(_setupPush(userId));
     final market = ref.read(marketRepositoryProvider);
     final food = ref.read(foodRepositoryProvider);
     final ride = ref.read(rideRepositoryProvider);
@@ -315,6 +436,16 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   void _clearSession() {
+    _pushRefresh?.cancel();
+    _pushRefresh = null;
+    _pushMessages?.cancel();
+    _pushMessages = null;
+    if (_pushInitialized) {
+      // ignore: deprecated_member_use
+      _pushCleanup = FirebaseMessaging.instance.deleteToken().catchError(
+        (Object _) {},
+      );
+    }
     final market = ref.read(marketRepositoryProvider);
     if (market is ApiMarketRepository) {
       market.clearAuthed();
