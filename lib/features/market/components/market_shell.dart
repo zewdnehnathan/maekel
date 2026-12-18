@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,8 +6,9 @@ import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../core/widgets/futuristic_backdrop.dart';
 import '../../../l10n/app_localizations.dart';
+import '../providers/market_providers.dart';
 
-class MarketShell extends StatelessWidget {
+class MarketShell extends ConsumerWidget {
   const MarketShell({
     super.key,
     required this.title,
@@ -33,9 +35,12 @@ class MarketShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = GoRouterState.of(context).uri.toString();
     final index = _indexForLocation(loc);
+    final unreadMessages = ref
+        .watch(marketThreadsProvider)
+        .fold<int>(0, (total, thread) => total + thread.unread);
 
     return Scaffold(
       extendBody: true,
@@ -108,7 +113,13 @@ class MarketShell extends StatelessWidget {
                   label: AppLocalizations.of(context)!.marketNavSaved,
                 ),
                 NavigationDestination(
-                  icon: const Icon(Icons.chat_bubble_outline_rounded),
+                  icon: Badge(
+                    isLabelVisible: unreadMessages > 0,
+                    label: Text(
+                      unreadMessages > 99 ? '99+' : '$unreadMessages',
+                    ),
+                    child: const Icon(Icons.chat_bubble_outline_rounded),
+                  ),
                   label: AppLocalizations.of(context)!.marketNavChats,
                 ),
               ],

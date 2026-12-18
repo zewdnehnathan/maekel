@@ -835,10 +835,15 @@ async function boot() {
     const user = requireAuth(req);
     const result = await pool.query(
       `SELECT t.id AS ticket_id, t.event_id, e.title AS event_title,
+         CASE WHEN e.organizer_id = $1
+           THEN 'Attendee ' || LEFT(t.user_id::text, 8)
+           ELSE COALESCE(NULLIF(o.display_name, ''), 'Event host')
+         END AS participant_name,
          (e.organizer_id = $1) AS is_host,
          (SELECT count(*)::int FROM reservation_messages m
           WHERE m.ticket_id=t.id AND m.sender_id<>$1 AND m.read_at IS NULL) AS unread
        FROM tickets t JOIN events e ON e.id=t.event_id
+       JOIN organizers o ON o.id=e.organizer_id
        WHERE t.status <> 'cancelled' AND (t.user_id=$1 OR e.organizer_id=$1)
        ORDER BY (SELECT max(created_at) FROM reservation_messages m WHERE m.ticket_id=t.id) DESC NULLS LAST, t.created_at DESC`,
       [user.sub],
@@ -848,6 +853,7 @@ async function boot() {
         ticketId: row.ticket_id,
         eventId: row.event_id,
         eventTitle: row.event_title,
+        participantName: row.participant_name,
         isHost: row.is_host,
         unread: row.unread,
       })),

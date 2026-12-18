@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/widgets/glass_panel.dart';
-import '../../../l10n/app_localizations.dart';
 import '../components/events_shell.dart';
 import '../providers/events_providers.dart';
 import 'reservation_chat_screen.dart';
@@ -41,7 +40,6 @@ class _EventsChatsScreenState extends ConsumerState<EventsChatsScreen> {
   Widget build(BuildContext context) {
     ref.watch(eventsChangeTickProvider);
     final chats = ref.watch(eventsRepositoryProvider).getEventChats();
-    final l10n = AppLocalizations.of(context)!;
     return EventsShell(
       title: 'Event chats',
       child: RefreshIndicator(
@@ -70,8 +68,8 @@ class _EventsChatsScreenState extends ConsumerState<EventsChatsScreen> {
                           child: Icon(Icons.chat_bubble_outline),
                         ),
                       ),
-                      title: Text(chat.eventTitle),
-                      subtitle: Text(chat.isHost ? l10n.eventsChatAttendee : l10n.eventsChatHost),
+                      title: Text(chat.participantName),
+                      subtitle: Text(chat.eventTitle),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => openReservationChat(
                         context,

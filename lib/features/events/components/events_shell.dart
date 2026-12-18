@@ -1,12 +1,14 @@
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../core/widgets/futuristic_backdrop.dart';
 import '../../../l10n/app_localizations.dart';
+import '../providers/events_providers.dart';
 
-class EventsShell extends StatelessWidget {
+class EventsShell extends ConsumerWidget {
   const EventsShell({
     super.key,
     required this.title,
@@ -33,10 +35,15 @@ class EventsShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = GoRouterState.of(context).uri.toString();
     final index = _indexForLocation(loc);
     final l10n = AppLocalizations.of(context)!;
+    ref.watch(eventsChangeTickProvider);
+    final unreadChats = ref
+        .watch(eventsRepositoryProvider)
+        .getEventChats()
+        .fold<int>(0, (total, chat) => total + chat.unread);
 
     return Scaffold(
       extendBody: true,
@@ -109,8 +116,12 @@ class EventsShell extends StatelessWidget {
                   selectedIcon: const Icon(Icons.confirmation_number),
                   label: l10n.eventsTickets,
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: unreadChats > 0,
+                    label: Text(unreadChats > 99 ? '99+' : '$unreadChats'),
+                    child: const Icon(Icons.chat_bubble_outline),
+                  ),
                   selectedIcon: Icon(Icons.chat_bubble),
                   label: 'Chats',
                 ),

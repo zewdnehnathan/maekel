@@ -150,6 +150,7 @@ class EventChatThread {
     required this.eventTitle,
     required this.isHost,
     required this.unread,
+    required this.participantName,
   });
 
   final String ticketId;
@@ -157,6 +158,7 @@ class EventChatThread {
   final String eventTitle;
   final bool isHost;
   final int unread;
+  final String participantName;
 }
 
 class EventAttendee {

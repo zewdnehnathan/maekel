@@ -159,6 +159,10 @@ class ApiEventsRepository implements EventsRepository {
                 eventTitle: (j['eventTitle'] as String?) ?? 'Event',
                 isHost: j['isHost'] == true,
                 unread: (j['unread'] as num?)?.toInt() ?? 0,
+                participantName:
+                    (j['participantName'] as String?)?.trim().isNotEmpty == true
+                        ? (j['participantName'] as String).trim()
+                        : (j['isHost'] == true ? 'Attendee' : 'Event host'),
               ))
           .toList();
     } catch (_) {
