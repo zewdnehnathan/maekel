@@ -163,22 +163,21 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                   }
                                 },
                               ),
-                            if (t.paymentMode == EventPaymentMode.prepaid)
-                              TextButton.icon(
-                                onPressed: () => openReservationChat(
-                                  context,
-                                  t.id,
-                                  isHost: false,
-                                ),
-                                icon: Badge(
-                                  isLabelVisible: t.unread > 0,
-                                  label: Text(t.unread.toString()),
-                                  child: const Icon(Icons.chat_outlined),
-                                ),
-                                label: Text(
-                                  AppLocalizations.of(context)!.eventsChatHost,
-                                ),
+                            TextButton.icon(
+                              onPressed: () => openReservationChat(
+                                context,
+                                t.id,
+                                isHost: false,
                               ),
+                              icon: Badge(
+                                isLabelVisible: t.unread > 0,
+                                label: Text(t.unread.toString()),
+                                child: const Icon(Icons.chat_outlined),
+                              ),
+                              label: Text(
+                                AppLocalizations.of(context)!.eventsChatHost,
+                              ),
+                            ),
                           ],
                         ),
                       ),

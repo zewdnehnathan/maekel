@@ -497,23 +497,19 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (e.paymentMode ==
-                                        EventPaymentMode.prepaid)
-                                      IconButton(
-                                        tooltip: l10n.eventsChatAttendee,
-                                        icon: Badge(
-                                          isLabelVisible: a.unread > 0,
-                                          label: Text(a.unread.toString()),
-                                          child: const Icon(
-                                            Icons.chat_outlined,
-                                          ),
-                                        ),
-                                        onPressed: () => openReservationChat(
-                                          context,
-                                          a.id,
-                                          isHost: true,
-                                        ),
+                                    IconButton(
+                                      tooltip: l10n.eventsChatAttendee,
+                                      icon: Badge(
+                                        isLabelVisible: a.unread > 0,
+                                        label: Text(a.unread.toString()),
+                                        child: const Icon(Icons.chat_outlined),
                                       ),
+                                      onPressed: () => openReservationChat(
+                                        context,
+                                        a.id,
+                                        isHost: true,
+                                      ),
+                                    ),
                                     if (a.status == TicketStatus.reserved &&
                                         a.qty == 1)
                                       IconButton(

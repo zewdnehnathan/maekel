@@ -300,16 +300,15 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                           ),
                           for (final code in mine.first.guestCodes)
                             SelectableText(code),
-                          if (event.paymentMode == EventPaymentMode.prepaid)
-                            TextButton.icon(
-                              onPressed: () => openReservationChat(
-                                context,
-                                mine.first.id,
-                                isHost: false,
-                              ),
-                              icon: const Icon(Icons.chat_outlined),
-                              label: Text(l10n.eventsChatHost),
+                          TextButton.icon(
+                            onPressed: () => openReservationChat(
+                              context,
+                              mine.first.id,
+                              isHost: false,
                             ),
+                            icon: const Icon(Icons.chat_outlined),
+                            label: Text(l10n.eventsChatHost),
+                          ),
                           if ([
                                 TicketStatus.pending,
                                 TicketStatus.reserved,
