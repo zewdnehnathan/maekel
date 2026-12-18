@@ -11,6 +11,7 @@ abstract class EventsRepository {
   List<MaekelEvent> getCatalog();
   List<MaekelEvent> getMyEvents();
   List<EventTicket> getMyTickets();
+  List<EventChatThread> getEventChats();
   MaekelEvent? getEvent(String id);
 
   Future<void> refreshCatalog({EventFilters? filters});

@@ -143,6 +143,22 @@ class EventTicket {
   final EventPaymentMode? paymentMode;
 }
 
+class EventChatThread {
+  const EventChatThread({
+    required this.ticketId,
+    required this.eventId,
+    required this.eventTitle,
+    required this.isHost,
+    required this.unread,
+  });
+
+  final String ticketId;
+  final String eventId;
+  final String eventTitle;
+  final bool isHost;
+  final int unread;
+}
+
 class EventAttendee {
   const EventAttendee({
     required this.id,

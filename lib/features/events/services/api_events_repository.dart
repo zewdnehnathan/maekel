@@ -28,6 +28,7 @@ class ApiEventsRepository implements EventsRepository {
   List<MaekelEvent> _catalog = const [];
   List<MaekelEvent> _myEvents = const [];
   List<EventTicket> _myTickets = const [];
+  List<EventChatThread> _eventChats = const [];
   EventFilters _lastFilters = const EventFilters();
 
   @override
@@ -63,6 +64,9 @@ class ApiEventsRepository implements EventsRepository {
 
   @override
   List<EventTicket> getMyTickets() => _myTickets;
+
+  @override
+  List<EventChatThread> getEventChats() => _eventChats;
 
   @override
   MaekelEvent? getEvent(String id) => _events[id];
@@ -143,6 +147,24 @@ class ApiEventsRepository implements EventsRepository {
       if (generation != _authGeneration) return;
       _myTickets = const [];
     }
+
+    try {
+      final chats = await _client.get('/v1/events/reservations/chats', auth: true);
+      if (generation != _authGeneration) return;
+      _eventChats = ((chats['items'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map((j) => EventChatThread(
+                ticketId: j['ticketId'] as String,
+                eventId: j['eventId'] as String,
+                eventTitle: (j['eventTitle'] as String?) ?? 'Event',
+                isHost: j['isHost'] == true,
+                unread: (j['unread'] as num?)?.toInt() ?? 0,
+              ))
+          .toList();
+    } catch (_) {
+      if (generation != _authGeneration) return;
+      _eventChats = const [];
+    }
     _notify();
   }
 
@@ -156,6 +178,7 @@ class ApiEventsRepository implements EventsRepository {
       ..addEntries(_catalog.map((e) => MapEntry(e.id, e)));
     _myEvents = const [];
     _myTickets = const [];
+    _eventChats = const [];
     _notify();
   }
 

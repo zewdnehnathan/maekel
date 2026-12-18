@@ -831,6 +831,29 @@ async function boot() {
     return { ok: true };
   });
 
+  app.get('/v1/events/reservations/chats', async (req) => {
+    const user = requireAuth(req);
+    const result = await pool.query(
+      `SELECT t.id AS ticket_id, t.event_id, e.title AS event_title,
+         (e.organizer_id = $1) AS is_host,
+         (SELECT count(*)::int FROM reservation_messages m
+          WHERE m.ticket_id=t.id AND m.sender_id<>$1 AND m.read_at IS NULL) AS unread
+       FROM tickets t JOIN events e ON e.id=t.event_id
+       WHERE t.status <> 'cancelled' AND (t.user_id=$1 OR e.organizer_id=$1)
+       ORDER BY (SELECT max(created_at) FROM reservation_messages m WHERE m.ticket_id=t.id) DESC NULLS LAST, t.created_at DESC`,
+      [user.sub],
+    );
+    return {
+      items: result.rows.map((row) => ({
+        ticketId: row.ticket_id,
+        eventId: row.event_id,
+        eventTitle: row.event_title,
+        isHost: row.is_host,
+        unread: row.unread,
+      })),
+    };
+  });
+
   app.get('/v1/events/reservations/:ticketId/messages', async (req) => {
     const user = requireAuth(req);
     const { ticketId } = z.object({ ticketId: z.string().uuid() }).parse(req.params);

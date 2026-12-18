@@ -39,13 +39,14 @@ class _EventsChatsScreenState extends ConsumerState<EventsChatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tickets = ref.watch(myEventTicketsProvider);
+    ref.watch(eventsChangeTickProvider);
+    final chats = ref.watch(eventsRepositoryProvider).getEventChats();
     final l10n = AppLocalizations.of(context)!;
     return EventsShell(
       title: 'Event chats',
       child: RefreshIndicator(
         onRefresh: () => ref.read(eventsRepositoryProvider).refreshAuthed(),
-        child: tickets.isEmpty
+        child: chats.isEmpty
             ? ListView(children: [
                 Padding(
                   padding: const EdgeInsets.all(24),
@@ -55,27 +56,27 @@ class _EventsChatsScreenState extends ConsumerState<EventsChatsScreen> {
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-                itemCount: tickets.length,
+                itemCount: chats.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (context, index) {
-                  final ticket = tickets[index];
+                  final chat = chats[index];
                   return GlassPanel(
                     child: ListTile(
                       leading: Badge(
-                        isLabelVisible: ticket.unread > 0,
-                        label: Text(ticket.unread.toString()),
+                        isLabelVisible: chat.unread > 0,
+                        label: Text(chat.unread.toString()),
                         child: const CircleAvatar(
                           backgroundColor: MaekelColors.events,
                           child: Icon(Icons.chat_bubble_outline),
                         ),
                       ),
-                      title: Text(ticket.eventTitle ?? l10n.eventsTitle),
-                      subtitle: Text(l10n.eventsChatHost),
+                      title: Text(chat.eventTitle),
+                      subtitle: Text(chat.isHost ? l10n.eventsChatAttendee : l10n.eventsChatHost),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => openReservationChat(
                         context,
-                        ticket.id,
-                        isHost: false,
+                        chat.ticketId,
+                        isHost: chat.isHost,
                       ),
                     ),
                   );
