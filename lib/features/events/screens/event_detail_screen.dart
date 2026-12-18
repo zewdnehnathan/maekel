@@ -300,13 +300,17 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                           ),
                           for (final code in mine.first.guestCodes)
                             SelectableText(code),
-                          TextButton.icon(
+                          FilledButton.icon(
                             onPressed: () => openReservationChat(
                               context,
                               mine.first.id,
                               isHost: false,
                             ),
-                            icon: const Icon(Icons.chat_outlined),
+                            icon: Badge(
+                              isLabelVisible: mine.first.unread > 0,
+                              label: Text(mine.first.unread.toString()),
+                              child: const Icon(Icons.chat_outlined),
+                            ),
                             label: Text(l10n.eventsChatHost),
                           ),
                           if ([

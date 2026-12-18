@@ -163,7 +163,7 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                   }
                                 },
                               ),
-                            TextButton.icon(
+                            FilledButton.icon(
                               onPressed: () => openReservationChat(
                                 context,
                                 t.id,
