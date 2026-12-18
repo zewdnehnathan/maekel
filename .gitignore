@@ -49,6 +49,7 @@ app.*.map.json
 
 # Backend
 node_modules/
+**/*.tsbuildinfo
 backend/node_modules/
 backend/**/dist/
 backend/**/*.tsbuildinfo

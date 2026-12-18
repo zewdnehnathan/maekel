@@ -6,7 +6,10 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci --include=dev && npm run build -w @maekel/shared
+    # Render may restore an older TypeScript incremental cache. Clean the
+    # shared package outputs so every source module (including phone.ts) is
+    # emitted before the demo process starts.
+    buildCommand: npm ci --include=dev && rm -rf packages/shared/dist packages/shared/tsconfig.tsbuildinfo && npm run build -w @maekel/shared
     startCommand: npm run start:demo
     healthCheckPath: /healthz
     envVars:
