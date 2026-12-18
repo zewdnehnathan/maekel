@@ -1131,7 +1131,7 @@ async function boot() {
 async function requireReservationParticipant(ticketId: string, userId: string) {
   const result = await pool.query(
     `SELECT CASE WHEN t.user_id=$2 THEN e.organizer_id ELSE t.user_id END AS recipient FROM tickets t JOIN events e ON e.id = t.event_id
-     WHERE t.id = $1 AND e.payment_mode = 'prepaid' AND $2 IN (t.user_id, e.organizer_id)`,
+     WHERE t.id = $1 AND $2 IN (t.user_id, e.organizer_id)`,
     [ticketId, userId],
   );
   if (!result.rowCount) throw new AppError('Reservation not found', 404, 'not_found');

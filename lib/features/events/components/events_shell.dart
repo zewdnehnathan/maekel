@@ -23,6 +23,7 @@ class EventsShell extends StatelessWidget {
   final bool showBottomNav;
 
   int _indexForLocation(String loc) {
+    if (loc.startsWith(AppRoutes.eventsChats)) return 3;
     if (loc.startsWith(AppRoutes.eventsTickets)) return 2;
     if (loc.startsWith(AppRoutes.eventsMine) ||
         loc.startsWith(AppRoutes.eventsCreate)) {
@@ -88,6 +89,8 @@ class EventsShell extends StatelessWidget {
                     context.go(AppRoutes.eventsMine);
                   case 2:
                     context.go(AppRoutes.eventsTickets);
+                  case 3:
+                    context.go(AppRoutes.eventsChats);
                 }
               },
               destinations: [
@@ -105,6 +108,11 @@ class EventsShell extends StatelessWidget {
                   icon: const Icon(Icons.confirmation_number_outlined),
                   selectedIcon: const Icon(Icons.confirmation_number),
                   label: l10n.eventsTickets,
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  selectedIcon: Icon(Icons.chat_bubble),
+                  label: 'Chats',
                 ),
               ],
             )

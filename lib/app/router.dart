@@ -10,6 +10,7 @@ import '../features/auth/screens/signup_email_screen.dart';
 import '../features/events/screens/event_detail_screen.dart';
 import '../features/events/screens/reservation_chat_screen.dart';
 import '../features/events/screens/events_create_screen.dart';
+import '../features/events/screens/events_chats_screen.dart';
 import '../features/events/screens/events_my_screen.dart';
 import '../features/events/screens/events_ops_screen.dart';
 import '../features/events/screens/events_screen.dart';
@@ -88,6 +89,7 @@ abstract final class AppRoutes {
   static const chess = '/games/chess';
 
   static const events = '/events';
+  static const eventsChats = '/events/chats';
   static const eventsMine = '/events/mine';
   static const eventsTickets = '/events/tickets';
   static const eventsCreate = '/events/create';
@@ -369,6 +371,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'tickets',
             builder: (context, state) => const EventsTicketsScreen(),
+          ),
+          GoRoute(
+            path: 'chats',
+            builder: (context, state) => const EventsChatsScreen(),
           ),
           GoRoute(
             path: 'create',
