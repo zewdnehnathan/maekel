@@ -16,6 +16,7 @@ class DeviceLocationException implements Exception {
 }
 
 const _locationTimeout = Duration(seconds: 15);
+const _webLocationTimeout = Duration(seconds: 30);
 
 LocationSettings _nativeLocationSettings() {
   switch (defaultTargetPlatform) {
@@ -65,16 +66,23 @@ Future<void> _requireNativeLocationPermission() async {
 Future<LatLng> getDeviceLatLng() async {
   try {
     if (!kIsWeb) await _requireNativeLocationPermission();
-    // The browser prompts during the location request. Its separate permission
-    // helper also requests a position and can wait without the app's deadline.
-    final position = await Geolocator.getPositionStream(
-      locationSettings: kIsWeb
-          ? WebSettings(
+    // The browser prompts during the location request. A one-shot request is
+    // more reliable on Safari/PWA than waiting for the first watchPosition
+    // event, especially when the device is obtaining a fresh GPS fix.
+    final position = kIsWeb
+        ? await Geolocator.getCurrentPosition(
+            locationSettings: WebSettings(
               accuracy: LocationAccuracy.high,
               maximumAge: Duration.zero,
-            )
-          : _nativeLocationSettings(),
-    ).where(_isUsableFix).timeout(_locationTimeout).first;
+              timeLimit: _webLocationTimeout,
+            ),
+          )
+        : await Geolocator.getPositionStream(
+            locationSettings: _nativeLocationSettings(),
+          ).where(_isUsableFix).timeout(_locationTimeout).first;
+    if (!_isUsableFix(position)) {
+      throw DeviceLocationException(DeviceLocationCode.unavailable);
+    }
     return LatLng(position.latitude, position.longitude);
   } on DeviceLocationException {
     rethrow;
@@ -91,9 +99,12 @@ Future<LatLng> getDeviceLatLng() async {
 
 bool _isUsableFix(Position position) {
   final age = DateTime.now().difference(position.timestamp);
+  // Browser geolocation can return a coarser first fix than native GPS. It is
+  // still useful for selecting a pickup area and placing the map pin.
+  final maximumAccuracy = kIsWeb ? 3000.0 : 500.0;
   return age <= const Duration(seconds: 45) &&
       position.accuracy > 0 &&
-      position.accuracy <= 500 &&
+      position.accuracy <= maximumAccuracy &&
       position.latitude.isFinite &&
       position.longitude.isFinite;
 }

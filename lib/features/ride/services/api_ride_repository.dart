@@ -525,50 +525,7 @@ class ApiRideRepository implements RideRepository {
   }
 
   void _seedLocalCatalog() {
-    _places.addAll(const [
-      RidePlace(
-        id: 'p-bole',
-        name: 'Bole Atlas',
-        subcity: 'Bole',
-        lat: 8.9978,
-        lng: 38.7869,
-      ),
-      RidePlace(
-        id: 'p-airport',
-        name: 'Bole Airport',
-        subcity: 'Bole',
-        lat: 8.9779,
-        lng: 38.7993,
-      ),
-      RidePlace(
-        id: 'p-cmc',
-        name: 'CMC Michael',
-        subcity: 'Yeka',
-        lat: 9.0227,
-        lng: 38.8228,
-      ),
-      RidePlace(
-        id: 'p-piassa',
-        name: 'Piassa',
-        subcity: 'Arada',
-        lat: 9.033,
-        lng: 38.752,
-      ),
-      RidePlace(
-        id: 'p-mexico',
-        name: 'Mexico Square',
-        subcity: 'Kirkos',
-        lat: 9.0105,
-        lng: 38.7445,
-      ),
-      RidePlace(
-        id: 'p-sarbet',
-        name: 'Sarbet',
-        subcity: 'Nifas Silk',
-        lat: 8.9806,
-        lng: 38.7578,
-      ),
-    ]);
+    _places.addAll(kAddisRidePlaces);
   }
 
   RidePlace _parsePlace(Map<String, dynamic> j) {

@@ -1097,11 +1097,29 @@ function mapDriver(row: Record<string, unknown>, showLocation = true) {
 async function seed() {
   const places: Array<[string, string, string, number, number]> = [
     ['p-bole', 'Bole Atlas', 'Bole', 8.9978, 38.7869],
-    ['p-airport', 'Bole Airport', 'Bole', 8.9779, 38.7993],
-    ['p-cmc', 'CMC Michael', 'Yeka', 9.0227, 38.8228],
+    ['p-airport', 'Bole International Airport', 'Bole', 8.9791887, 38.7965793],
+    ['p-edna-mall', 'Edna Mall', 'Bole', 8.9974843, 38.7869305],
+    ['p-cmc', 'CMC Michael', 'Yeka', 9.0231348, 38.8409685],
     ['p-piassa', 'Piassa', 'Arada', 9.033, 38.752],
-    ['p-mexico', 'Mexico Square', 'Kirkos', 9.0105, 38.7445],
+    ['p-mexico', 'Mexico Square', 'Lideta', 9.0103817, 38.7444829],
     ['p-sarbet', 'Sarbet', 'Nifas Silk', 8.9806, 38.7578],
+    ['p-meskel-square', 'Meskel Square', 'Kirkos', 9.0102293, 38.7606309],
+    ['p-addis-stadium', 'Addis Ababa Stadium', 'Kirkos', 9.0133411, 38.7564184],
+    ['p-national-museum', 'National Museum of Ethiopia', 'Arada', 9.0379782, 38.7618606],
+    ['p-holy-trinity', 'Holy Trinity Cathedral', 'Arada', 9.0308012, 38.7664911],
+    ['p-unity-park', 'Unity Park', 'Arada', 9.0245451, 38.7630151],
+    ['p-entoto-park', 'Entoto Park', 'Gulele', 9.0854496, 38.7371907],
+    ['p-merkato', 'Merkato', 'Addis Ketema', 9.0312817, 38.7375631],
+    ['p-au-headquarters', 'African Union Headquarters', 'Kirkos', 9.0009975, 38.7421283],
+    ['p-uneca', 'UNECA Headquarters', 'Kirkos', 9.0146819, 38.764534],
+    ['p-national-palace', 'National Palace', 'Kirkos', 9.0162752, 38.7604062],
+    ['p-hilton', 'Hilton Addis Ababa', 'Kirkos', 9.0187247, 38.7650277],
+    ['p-skylight', 'Skylight Hotel', 'Kirkos', 9.0214482, 38.7648187],
+    ['p-megenagna', 'Megenagna', 'Yeka', 9.0196149, 38.8016732],
+    ['p-shola-market', 'Shola Market', 'Yeka', 9.0235011, 38.7942006],
+    ['p-summit-medhanealem', 'Summit Medhanealem Church', 'Yeka', 9.0017043, 38.8401633],
+    ['p-lafto', 'Lafto', 'Nifas Silk', 8.9470577, 38.7443279],
+    ['p-ayat', 'Ayat', 'Yeka', 9.0345734, 38.8460555],
   ];
   for (const [id, name, subcity, lat, lng] of places) {
     await pool.query(
