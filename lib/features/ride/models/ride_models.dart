@@ -21,6 +21,7 @@ class RidePlace {
     required this.subcity,
     required this.lat,
     required this.lng,
+    this.category,
   });
 
   final String id;
@@ -28,6 +29,7 @@ class RidePlace {
   final String subcity;
   final double lat;
   final double lng;
+  final String? category;
 
   LatLng get point => LatLng(lat, lng);
 }

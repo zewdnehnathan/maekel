@@ -10,6 +10,8 @@ import {
   requireRole,
   type AccessClaims,
 } from '@maekel/shared';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { roadRoute, validateRouting } from './routing.js';
@@ -54,10 +56,12 @@ async function boot() {
       name TEXT NOT NULL,
       subcity TEXT NOT NULL,
       lat DOUBLE PRECISION,
-      lng DOUBLE PRECISION
+      lng DOUBLE PRECISION,
+      category TEXT
     )`,
     `ALTER TABLE places ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION`,
     `ALTER TABLE places ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION`,
+    `ALTER TABLE places ADD COLUMN IF NOT EXISTS category TEXT`,
     `CREATE TABLE IF NOT EXISTS drivers (
       id TEXT PRIMARY KEY,
       user_id UUID,
@@ -1045,6 +1049,7 @@ function mapPlace(row: Record<string, unknown>) {
     subcity: row.subcity,
     lat: row.lat == null ? null : Number(row.lat),
     lng: row.lng == null ? null : Number(row.lng),
+    category: row.category ?? null,
   };
 }
 
@@ -1131,6 +1136,19 @@ async function seed() {
            lat = EXCLUDED.lat,
            lng = EXCLUDED.lng`,
       [id, name, subcity, lat, lng],
+    );
+  }
+
+  const imported = JSON.parse(readFileSync(resolve(process.cwd(), 'apps/ride-service/data/destinations.json'), 'utf8')) as Array<{
+    id: string; name: string; subcity: string; lat: number; lng: number; category: string;
+  }>;
+  for (const place of imported) {
+    await pool.query(
+      `INSERT INTO places (id, name, subcity, lat, lng, category)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, subcity=EXCLUDED.subcity,
+         lat=EXCLUDED.lat, lng=EXCLUDED.lng, category=EXCLUDED.category`,
+      [place.id, place.name, place.subcity, place.lat, place.lng, place.category],
     );
   }
 

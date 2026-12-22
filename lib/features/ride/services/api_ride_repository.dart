@@ -535,6 +535,7 @@ class ApiRideRepository implements RideRepository {
       subcity: j['subcity'] as String,
       lat: (j['lat'] as num?)?.toDouble() ?? kAddisCenter.latitude,
       lng: (j['lng'] as num?)?.toDouble() ?? kAddisCenter.longitude,
+      category: j['category'] as String?,
     );
   }
 

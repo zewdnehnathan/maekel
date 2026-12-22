@@ -288,9 +288,10 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                 .where((p) {
                   final q = _searchQuery.toLowerCase();
                   return p.name.toLowerCase().contains(q) ||
-                      p.subcity.toLowerCase().contains(q);
+                      p.subcity.toLowerCase().contains(q) ||
+                      (p.category?.toLowerCase().contains(q) ?? false);
                 })
-                .take(6)
+                .take(10)
                 .map(
                   (p) => Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -301,7 +302,11 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       title: Text(localizedPlace(l10n, p.name)),
-                      subtitle: Text(localizedPlace(l10n, p.subcity)),
+                      subtitle: Text([
+                        localizedPlace(l10n, p.subcity),
+                        if (p.category case final category?)
+                          category.replaceAll('_', ' '),
+                      ].join(' · ')),
                       onTap: () => _selectPlace(p),
                     ),
                   ),
