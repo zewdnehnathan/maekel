@@ -327,6 +327,14 @@ class _RideDriverScreenState extends ConsumerState<RideDriverScreen> {
                       icon: const Icon(Icons.report_gmailerrorred_outlined),
                     ),
                   ),
+                if (_api?.hasMoreDriverHistory == true)
+                  TextButton(
+                    onPressed: () async {
+                      final trips = await _api!.loadMoreDriverHistory();
+                      if (mounted) setState(() => _recent = trips);
+                    },
+                    child: const Text('Load older trips'),
+                  ),
               ],
             ),
           if (active != null) ...[

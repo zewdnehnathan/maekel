@@ -27,7 +27,25 @@ class ApiMarketRepository implements MarketRepository {
   final Set<String> _favoriteIds = {};
   final List<ChatThread> _threads = [];
   final Map<String, List<ChatMessage>> _messages = {};
+  String? _threadsCursor;
+  bool _threadsPaginationInitialized = false;
+  bool _threadsLoadingMore = false;
+  final Map<String, String?> _messageCursors = {};
   final List<SellerNotification> _notifications = [];
+  String? _searchCursor;
+  String? _searchKey;
+  final Set<String> _searchAdIds = {};
+  final List<String> _searchOrder = [];
+  bool _searchHasMore = false;
+  bool _searchLoading = false;
+  MarketFilters _activeFilters = const MarketFilters();
+  String? _myAdsCursor;
+  bool _myAdsHasMore = false;
+  bool _myAdsLoading = false;
+  bool _myAdsPaginationInitialized = false;
+  String? _favoritesCursor;
+  bool _favoritesHasMore = false;
+  bool _favoritesLoading = false;
   MarketSeller? _mySeller;
   MarketConfig _config = const MarketConfig();
 
@@ -44,15 +62,31 @@ class ApiMarketRepository implements MarketRepository {
     _favoriteIds.clear();
     _threads.clear();
     _messages.clear();
+    _threadsCursor = null;
+    _threadsPaginationInitialized = false;
+    _messageCursors.clear();
     _notifications.clear();
     _mySeller = null;
+    _myAdsCursor = null;
+    _myAdsHasMore = false;
+    _myAdsPaginationInitialized = false;
+    _favoritesCursor = null;
+    _favoritesHasMore = false;
     _notify();
   }
 
-  Future<void> _mergeMyAds() async {
-    final myAds = await _client.get('/v1/market/my-ads', auth: true);
-    for (final raw
-        in ((myAds as Map)['items'] as List).cast<Map<String, dynamic>>()) {
+  Future<void> _mergeMyAds({bool resetPagination = false}) async {
+    final myAds = await _client.get(
+      '/v1/market/my-ads',
+      auth: true,
+      query: {'limit': '24'},
+    );
+    if (resetPagination || !_myAdsPaginationInitialized) {
+      _myAdsCursor = (myAds as Map)['next'] as String?;
+      _myAdsHasMore = _myAdsCursor != null;
+      _myAdsPaginationInitialized = true;
+    }
+    for (final raw in (myAds['items'] as List).cast<Map<String, dynamic>>()) {
       final ad = _parseAd(raw);
       final idx = _ads.indexWhere((a) => a.id == ad.id);
       if (idx >= 0) {
@@ -69,27 +103,55 @@ class ApiMarketRepository implements MarketRepository {
   }
 
   Future<void> _refreshThreads() async {
-    final threads = await _client.get('/v1/chat/threads', auth: true);
+    final threads = await _client.get(
+      '/v1/chat/threads',
+      auth: true,
+      query: {'limit': '24'},
+    );
+    final items = ((threads as Map)['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(_parseThread)
+        .toList();
+    final ids = items.map((thread) => thread.id).toSet();
+    final existing = List<ChatThread>.of(_threads);
     _threads
       ..clear()
-      ..addAll(
-        ((threads as Map)['items'] as List).cast<Map<String, dynamic>>().map(
-          _parseThread,
-        ),
-      );
+      ..addAll(items)
+      ..addAll(existing.where((thread) => !ids.contains(thread.id)));
+    if (!_threadsPaginationInitialized) {
+      _threadsCursor = threads['next'] as String?;
+      _threadsPaginationInitialized = true;
+    }
+  }
+
+  bool get hasMoreThreads => _threadsCursor != null;
+  Future<void> loadMoreThreads() async {
+    final cursor = _threadsCursor;
+    if (cursor == null || _threadsLoadingMore) return;
+    _threadsLoadingMore = true;
+    try {
+      final raw = await _client.get(
+        '/v1/chat/threads',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      ) as Map<String, dynamic>;
+      final items = ((raw['items'] as List).cast<Map<String, dynamic>>())
+          .map(_parseThread)
+          .toList();
+      final ids = _threads.map((thread) => thread.id).toSet();
+      _threads.addAll(items.where((thread) => !ids.contains(thread.id)));
+      _threadsCursor = raw['next'] as String?;
+      _notify();
+    } finally {
+      _threadsLoadingMore = false;
+    }
   }
 
   Future<void> refreshCatalog({bool silent = false}) async {
     try {
       final catsRaw = await _client.get('/v1/market/categories');
       final sellersRaw = await _client.get('/v1/market/sellers');
-      final adsRaw = await _client.get(
-        '/v1/market/ads',
-        query: {'sort': AdSort.topRated.name},
-      );
       final subRaw = await _client.get('/v1/market/subcities');
-      final listings = ((adsRaw as Map)['items'] as List)
-          .cast<Map<String, dynamic>>();
 
       _categories
         ..clear()
@@ -105,16 +167,6 @@ class ApiMarketRepository implements MarketRepository {
               .cast<Map<String, dynamic>>()
               .map(_parseSeller),
         );
-      _ads
-        ..clear()
-        ..addAll(listings.map(_parseAd));
-      _sellerRatingAverages
-        ..clear()
-        ..addAll({
-          for (final listing in listings)
-            if (listing['sellerRatingAverage'] case final num average)
-              listing['sellerId'] as String: average.toDouble(),
-        });
       final subs = ((subRaw as Map)['items'] as List).cast<String>();
       if (subs.isNotEmpty) {
         _subcities
@@ -135,6 +187,7 @@ class ApiMarketRepository implements MarketRepository {
           // Keep catalog even if authed merge fails (token expired, etc.).
         }
       }
+      await _refreshSearchHead(notify: false);
       _notify();
     } catch (_) {
       if (!silent) {
@@ -143,19 +196,212 @@ class ApiMarketRepository implements MarketRepository {
     }
   }
 
+  String _filtersKey(MarketFilters f) => [
+    f.query.trim(),
+    f.categoryId ?? '',
+    f.subcity ?? '',
+    f.condition?.name ?? '',
+    f.minPrice?.toString() ?? '',
+    f.maxPrice?.toString() ?? '',
+    f.sort.name,
+  ].join('|');
+
+  Future<void> _refreshSearchHead({bool notify = true}) async {
+    final key = _filtersKey(_activeFilters);
+    final raw = await _client.get(
+      '/v1/market/ads',
+      query: _filterQuery(_activeFilters),
+    );
+    if (_filtersKey(_activeFilters) != key) return;
+    final items = ((raw as Map)['items'] as List).cast<Map<String, dynamic>>();
+    if (_searchKey == null || _searchKey != key) {
+      _searchAdIds.clear();
+      _searchOrder.clear();
+      _searchCursor = raw['next'] as String?;
+      _searchHasMore = _searchCursor != null;
+    }
+    for (final item in items) {
+      final ad = _parseAd(item);
+      _searchAdIds.add(ad.id);
+      final idx = _ads.indexWhere((cached) => cached.id == ad.id);
+      if (idx == -1) {
+        _ads.add(ad);
+      } else {
+        _ads[idx] = ad;
+      }
+      if (item['sellerRatingAverage'] is num) {
+        _sellerRatingAverages[ad.sellerId] =
+            (item['sellerRatingAverage'] as num).toDouble();
+      }
+    }
+    final headIds = items.map((item) => item['id'] as String).toList();
+    final headSet = headIds.toSet();
+    _searchOrder
+      ..clear()
+      ..addAll(headIds)
+      ..addAll(
+        _searchAdIds.where(
+          (id) => !headSet.contains(id) && !_searchOrder.contains(id),
+        ),
+      );
+    _searchKey = key;
+    if (notify) _notify();
+  }
+
+  Map<String, String> _filterQuery(MarketFilters f, {String? cursor}) => {
+    'limit': '24',
+    'sort': f.sort.name,
+    if (f.query.trim().isNotEmpty) 'query': f.query.trim(),
+    if (f.categoryId != null) 'categoryId': f.categoryId!,
+    if (f.subcity != null) 'subcity': f.subcity!,
+    if (f.condition != null) 'condition': f.condition!.name,
+    if (f.minPrice != null) 'minPrice': '${f.minPrice}',
+    if (f.maxPrice != null) 'maxPrice': '${f.maxPrice}',
+    if (cursor != null) 'cursor': cursor,
+  };
+
+  Future<void> loadSearchPage(
+    MarketFilters filters, {
+    bool reset = false,
+    bool notify = true,
+  }) async {
+    final key = _filtersKey(filters);
+    if (_searchLoading || (!reset && !_searchHasMore && _searchKey == key))
+      return;
+    if (!reset && _searchKey != key) reset = true;
+    _activeFilters = filters;
+    _searchLoading = true;
+    try {
+      final cursor = reset ? null : _searchCursor;
+      final raw = await _client.get(
+        '/v1/market/ads',
+        query: _filterQuery(filters, cursor: cursor),
+      );
+      final items = ((raw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>();
+      if (reset) {
+        _searchAdIds.clear();
+        _searchOrder.clear();
+        _ads.removeWhere(
+          (ad) =>
+              ad.status == AdStatus.approved &&
+              !_favoriteIds.contains(ad.id) &&
+              ad.sellerId != _authedUserId,
+        );
+        _sellerRatingAverages.clear();
+      }
+      for (final item in items) {
+        final ad = _parseAd(item);
+        if (_searchAdIds.add(ad.id)) _searchOrder.add(ad.id);
+        final idx = _ads.indexWhere((a) => a.id == ad.id);
+        if (idx == -1)
+          _ads.add(ad);
+        else
+          _ads[idx] = ad;
+        if (item['sellerRatingAverage'] is num) {
+          _sellerRatingAverages[ad.sellerId] =
+              (item['sellerRatingAverage'] as num).toDouble();
+        }
+      }
+      _searchKey = key;
+      _searchCursor = raw['next'] as String?;
+      _searchHasMore = _searchCursor != null;
+      if (notify) _notify();
+    } finally {
+      _searchLoading = false;
+    }
+  }
+
+  bool get hasMoreSearch => _searchHasMore;
+  Future<void> ensureSearchPage(MarketFilters filters) {
+    if (_searchKey == _filtersKey(filters)) return Future.value();
+    return loadSearchPage(filters, reset: true).catchError((_) {});
+  }
+
+  Future<void> loadMoreSearch(MarketFilters filters) => loadSearchPage(filters);
+
+  bool get hasMoreMyAds => _myAdsHasMore;
+  Future<void> loadMoreMyAds() async {
+    if (!_myAdsHasMore || _myAdsLoading || _myAdsCursor == null) return;
+    _myAdsLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/market/my-ads',
+        auth: true,
+        query: {'limit': '24', 'cursor': _myAdsCursor!},
+      ) as Map<String, dynamic>;
+      for (final item in (raw['items'] as List).cast<Map<String, dynamic>>()) {
+        final ad = _parseAd(item);
+        final idx = _ads.indexWhere((a) => a.id == ad.id);
+        if (idx == -1)
+          _ads.add(ad);
+        else
+          _ads[idx] = ad;
+      }
+      _myAdsCursor = raw['next'] as String?;
+      _myAdsHasMore = _myAdsCursor != null;
+      _notify();
+    } finally {
+      _myAdsLoading = false;
+    }
+  }
+
+  bool get hasMoreFavorites => _favoritesHasMore;
+  Future<void> loadMoreFavorites() async {
+    if (!_favoritesHasMore || _favoritesLoading || _favoritesCursor == null)
+      return;
+    _favoritesLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/market/favorites',
+        auth: true,
+        query: {'limit': '24', 'cursor': _favoritesCursor!},
+      ) as Map<String, dynamic>;
+      for (final item in (raw['items'] as List).cast<Map<String, dynamic>>()) {
+        final ad = _parseAd(item);
+        _favoriteIds.add(ad.id);
+        final idx = _ads.indexWhere((a) => a.id == ad.id);
+        if (idx == -1)
+          _ads.add(ad);
+        else
+          _ads[idx] = ad;
+      }
+      _favoritesCursor = raw['next'] as String?;
+      _favoritesHasMore = _favoritesCursor != null;
+      _notify();
+    } finally {
+      _favoritesLoading = false;
+    }
+  }
+
   Future<void> refreshAuthed(String userId) async {
     _authedUserId = userId;
     try {
-      final favs = await _client.get('/v1/market/favorites', auth: true);
+      final favs = await _client.get(
+        '/v1/market/favorites',
+        auth: true,
+        query: {'limit': '24'},
+      );
+      _favoritesCursor = (favs as Map)['next'] as String?;
+      _favoritesHasMore = _favoritesCursor != null;
       _favoriteIds
         ..clear()
         ..addAll(
-          ((favs as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+          (favs['items'] as List).cast<Map<String, dynamic>>().map(
             (a) => a['id'] as String,
           ),
         );
+      for (final item in (favs['items'] as List).cast<Map<String, dynamic>>()) {
+        final ad = _parseAd(item);
+        final idx = _ads.indexWhere((cached) => cached.id == ad.id);
+        if (idx == -1) {
+          _ads.add(ad);
+        } else {
+          _ads[idx] = ad;
+        }
+      }
 
-      await _mergeMyAds();
+      await _mergeMyAds(resetPagination: true);
       await _refreshThreads();
 
       try {
@@ -267,8 +513,17 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   List<MarketAd> searchAds(MarketFilters filters) {
+    if (_searchKey != null && _searchKey == _filtersKey(filters)) {
+      return _searchOrder
+          .map(getAd)
+          .whereType<MarketAd>()
+          .where((ad) => ad.status == AdStatus.approved)
+          .toList();
+    }
     Iterable<MarketAd> result = _ads.where(
-      (a) => a.status == AdStatus.approved,
+      (a) =>
+          a.status == AdStatus.approved &&
+          (_searchKey == null || _searchAdIds.contains(a.id)),
     );
     if (filters.categoryId != null) {
       result = result.where((a) => a.categoryId == filters.categoryId);
@@ -733,21 +988,50 @@ class ApiMarketRepository implements MarketRepository {
     );
   }
 
-  Future<void> loadMessages(String threadId, {bool read = false}) async {
+  Future<void> loadMessages(
+    String threadId, {
+    bool read = false,
+    bool older = false,
+  }) async {
+    final cursor = older ? _messageCursors[threadId] : null;
+    if (older && cursor == null) return;
     final raw = await _client.get(
       '/v1/chat/threads/$threadId/messages',
       auth: true,
-      query: {'read': '$read'},
+      query: {
+        'limit': '50',
+        'read': '$read',
+        if (cursor != null) 'cursor': cursor,
+      },
     );
     final index = _threads.indexWhere((t) => t.id == threadId);
     if (read && index >= 0)
       _threads[index] = _threads[index].copyWith(unread: 0);
-    _messages[threadId] = ((raw as Map)['items'] as List)
+    final fresh = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseMessage)
         .toList();
+    if (older || !_messageCursors.containsKey(threadId)) {
+      _messageCursors[threadId] = raw['next'] as String?;
+    }
+    final existing = _messages[threadId] ?? const <ChatMessage>[];
+    if (older) {
+      final ids = existing.map((message) => message.id).toSet();
+      _messages[threadId] = [
+        ...fresh.where((message) => !ids.contains(message.id)),
+        ...existing,
+      ];
+    } else {
+      final freshIds = fresh.map((message) => message.id).toSet();
+      _messages[threadId] = [
+        ...existing.where((message) => !freshIds.contains(message.id)),
+        ...fresh,
+      ];
+    }
     _notify();
   }
+
+  bool hasMoreMessages(String threadId) => _messageCursors[threadId] != null;
 
   void _seedLocalCatalog() {
     // Category taxonomy fallback until API refresh; no demo sellers/ads.

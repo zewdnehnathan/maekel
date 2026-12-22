@@ -83,33 +83,67 @@ async function boot() {
 
   app.get('/v1/chat/threads', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { updatedAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid thread cursor', 400, 'validation_error'); }
+      if (!cursor?.updatedAt || !cursor.id) throw new AppError('Invalid thread cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [user.sub];
+    let after = '';
+    if (cursor) {
+      params.push(cursor.updatedAt, cursor.id);
+      after = `AND (t.updated_at, t.id) < ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT t.*, latest.body AS last_message, (SELECT count(*)::int FROM messages m WHERE m.thread_id=t.id AND m.sender_id <> $1::uuid::text AND m.sender_id <> 'system' AND m.read_at IS NULL) AS unread FROM threads t
        LEFT JOIN LATERAL (
          SELECT body FROM messages WHERE thread_id = t.id AND sender_id <> 'system'
          ORDER BY sent_at DESC, id DESC LIMIT 1
        ) latest ON TRUE
-       WHERE t.buyer_id = $1 OR t.seller_id = $1
-       ORDER BY updated_at DESC`,
-      [user.sub],
+       WHERE (t.buyer_id = $1 OR t.seller_id = $1) ${after}
+       ORDER BY t.updated_at DESC, t.id DESC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapThread) };
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    return { items: rows.map(mapThread), next: hasMore && last ? Buffer.from(JSON.stringify({ updatedAt: last.updated_at, id: last.id })).toString('base64url') : null };
   });
 
   app.get('/v1/chat/threads/:id/messages', async (req) => {
     const user = requireAuth(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     await requireParticipant(id, user.sub);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().optional(), read: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { sentAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid message cursor', 400, 'validation_error'); }
+      if (!cursor?.sentAt || !cursor.id) throw new AppError('Invalid message cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [id];
+    let before = '';
+    if (cursor) {
+      params.push(cursor.sentAt, cursor.id);
+      before = `AND (sent_at, id) < ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM messages WHERE thread_id = $1 ORDER BY sent_at ASC`,
-      [id],
+      `SELECT * FROM messages WHERE thread_id = $1 ${before} ORDER BY sent_at DESC, id DESC LIMIT $${params.length}`,
+      params,
     );
-    if ((req.query as {read?: string}).read === 'true' && res.rows.length) {
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const oldest = rows.at(-1);
+    if (q.read === 'true' && rows.length) {
       await pool.query(`UPDATE messages SET read_at=NOW() WHERE thread_id=$1 AND sender_id <> $2 AND sender_id <> 'system' AND read_at IS NULL AND id=ANY($3::uuid[])`,
-        [id,user.sub,res.rows.map(m => m.id)]);
+        [id,user.sub,rows.map(m => m.id)]);
     }
     return {
-      items: res.rows.map((m) => ({
+      items: [...rows].reverse().map((m) => ({
         id: m.id,
         threadId: m.thread_id,
         senderId: m.sender_id,
@@ -117,6 +151,7 @@ async function boot() {
         sentAt: m.sent_at,
         read: m.read_at != null,
       })),
+      next: hasMore && oldest ? Buffer.from(JSON.stringify({ sentAt: oldest.sent_at, id: oldest.id })).toString('base64url') : null,
     };
   });
 

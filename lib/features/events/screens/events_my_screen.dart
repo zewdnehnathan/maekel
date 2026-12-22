@@ -12,6 +12,7 @@ import '../../../core/widgets/glass_panel.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import '../services/api_events_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 import 'reservation_chat_screen.dart';
@@ -78,7 +79,7 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       final id = _expandedId;
       if (mounted && id != null) {
         final attendees = await repo.getAttendees(id);
-        if (mounted && _expandedId == id) _attendees = attendees;
+        if (mounted && _expandedId == id) _mergeAttendees(attendees);
       }
       if (!mounted) return;
       if (!silent) setState(() => _busy = false);
@@ -111,12 +112,35 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
       await _loadDoorId(event.id);
       if (!mounted || _expandedId != event.id) return;
       final attendees = await repo.getAttendees(event.id);
-      if (mounted && _expandedId == event.id) _attendees = attendees;
+      if (mounted && _expandedId == event.id) _mergeAttendees(attendees);
     } catch (e) {
       if (!mounted || _expandedId != event.id) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
       if (mounted && _expandedId == event.id) setState(() => _busy = false);
+    }
+  }
+
+  void _mergeAttendees(List<EventAttendee> fresh) {
+    final byId = {for (final attendee in _attendees) attendee.id: attendee};
+    for (final attendee in fresh) {
+      byId[attendee.id] = attendee;
+    }
+    _attendees = byId.values.toList();
+  }
+
+  Future<void> _loadMoreAttendees(String eventId) async {
+    try {
+      final attendees = await ref
+          .read(eventsRepositoryProvider)
+          .getAttendees(eventId, more: true);
+      if (!mounted || _expandedId != eventId) return;
+      setState(() => _mergeAttendees(attendees));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
     }
   }
 
@@ -147,11 +171,11 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
             doorId: door,
           );
       _checkIn.clear();
-      _attendees = await ref
+      final attendees = await ref
           .read(eventsRepositoryProvider)
           .getAttendees(eventId);
       if (!mounted) return;
-      setState(() {});
+      setState(() => _mergeAttendees(attendees));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -245,6 +269,7 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
   Widget build(BuildContext context) {
     final mine = ref.watch(myEventsProvider);
     final repo = ref.watch(eventsRepositoryProvider);
+    final api = repo is ApiEventsRepository ? repo : null;
     final l10n = AppLocalizations.of(context)!;
 
     return EventsShell(
@@ -527,6 +552,13 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                                 ),
                               ),
                             ),
+                            if (api?.hasMoreAttendees(e.id) == true)
+                              Center(
+                                child: TextButton(
+                                  onPressed: () => _loadMoreAttendees(e.id),
+                                  child: const Text('Load more attendees'),
+                                ),
+                              ),
                           ],
                         ],
                       ),
@@ -534,6 +566,13 @@ class _EventsMyScreenState extends ConsumerState<EventsMyScreen> {
                   ),
                 );
               }),
+            if (api?.hasMoreMyEvents == true)
+              Center(
+                child: TextButton(
+                  onPressed: api!.loadMoreMyEvents,
+                  child: const Text('Load more'),
+                ),
+              ),
           ],
         ),
       ),

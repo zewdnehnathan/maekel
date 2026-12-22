@@ -4,7 +4,11 @@ import 'dart:math';
 import '../models/food_models.dart';
 
 abstract class FoodRepository {
-  List<FoodMerchant> getMerchants({MerchantKind? kind, String query = ''});
+  List<FoodMerchant> getMerchants({
+    MerchantKind? kind,
+    String query = '',
+    String? subcity,
+  });
   FoodMerchant? getMerchant(String id);
   List<MenuItem> getMenu(String merchantId);
   FoodCart getCart();
@@ -27,6 +31,7 @@ abstract class FoodRepository {
     required String orderId,
     required String otp,
   });
+
   /// Ops-only force advance (legacy demo).
   Future<FoodOrder> advanceOrder(String orderId);
 
@@ -162,11 +167,17 @@ class InMemoryFoodRepository implements FoodRepository {
   Stream<void> get changes => _controller.stream;
 
   @override
-  List<FoodMerchant> getMerchants({MerchantKind? kind, String query = ''}) {
+  List<FoodMerchant> getMerchants({
+    MerchantKind? kind,
+    String query = '',
+    String? subcity,
+  }) {
     Iterable<FoodMerchant> list = _merchants;
     if (kind != null) {
       list = list.where((m) => m.kind == kind);
     }
+    if (subcity != null)
+      list = list.where((merchant) => merchant.covers(subcity));
     final q = query.trim().toLowerCase();
     if (q.isNotEmpty) {
       list = list.where((m) {
@@ -216,11 +227,12 @@ class InMemoryFoodRepository implements FoodRepository {
     final lines = [..._cart.lines];
     final idx = lines.indexWhere(
       (l) =>
-          l.item.id == item.id &&
-          _sameMods(l.selectedModifierIds, modifierIds),
+          l.item.id == item.id && _sameMods(l.selectedModifierIds, modifierIds),
     );
     if (idx >= 0) {
-      lines[idx] = lines[idx].copyWith(quantity: lines[idx].quantity + quantity);
+      lines[idx] = lines[idx].copyWith(
+        quantity: lines[idx].quantity + quantity,
+      );
     } else {
       lines.add(
         CartLine(
@@ -488,7 +500,8 @@ class InMemoryFoodRepository implements FoodRepository {
       name: name,
       description: description,
       priceEtb: priceEtb,
-      photoUrl: photoUrl ??
+      photoUrl:
+          photoUrl ??
           'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=700',
       available: available,
       modifiers: [
@@ -540,8 +553,7 @@ class InMemoryFoodRepository implements FoodRepository {
   }
 
   @override
-  Future<FoodOrder> merchantAccept(String orderId) =>
-      advanceOrder(orderId);
+  Future<FoodOrder> merchantAccept(String orderId) => advanceOrder(orderId);
 
   @override
   Future<FoodOrder> merchantReject(
@@ -560,8 +572,7 @@ class InMemoryFoodRepository implements FoodRepository {
   }
 
   @override
-  Future<FoodOrder> merchantPreparing(String orderId) =>
-      advanceOrder(orderId);
+  Future<FoodOrder> merchantPreparing(String orderId) => advanceOrder(orderId);
 
   @override
   Future<FoodOrder> merchantReady(String orderId) => advanceOrder(orderId);
@@ -599,15 +610,15 @@ class InMemoryFoodRepository implements FoodRepository {
   Future<FoodOrder> riderOnTheWay(String orderId) => advanceOrder(orderId);
 
   @override
-  Future<FoodOrder> riderComplete(
-    String orderId, {
-    required String otp,
-  }) =>
+  Future<FoodOrder> riderComplete(String orderId, {required String otp}) =>
       completeWithOtp(orderId: orderId, otp: otp);
 
   @override
   Future<FoodOpsBoard> getOpsBoard() async {
-    return FoodOpsBoard(orders: List.unmodifiable(_orders), merchants: _merchants);
+    return FoodOpsBoard(
+      orders: List.unmodifiable(_orders),
+      merchants: _merchants,
+    );
   }
 
   @override
@@ -634,8 +645,9 @@ class InMemoryFoodRepository implements FoodRepository {
           'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=900',
       hoursLabel: '10:00 – 22:00',
       ownerUserId: ownerPhone != null ? 'local-owner' : null,
-      coverageSubcities:
-          coverageSubcities.isEmpty ? [subcity] : coverageSubcities,
+      coverageSubcities: coverageSubcities.isEmpty
+          ? [subcity]
+          : coverageSubcities,
     );
     _merchants.add(m);
     _notify();
@@ -682,8 +694,7 @@ class InMemoryFoodRepository implements FoodRepository {
     required List<int> bytes,
     required String filename,
     String contentType = 'image/jpeg',
-  }) async =>
-      'local://$filename';
+  }) async => 'local://$filename';
 
   @override
   Future<FoodApplication> submitApplication({
@@ -711,8 +722,7 @@ class InMemoryFoodRepository implements FoodRepository {
   @override
   Future<List<FoodApplication>> opsListApplications({
     String status = 'pending',
-  }) async =>
-      const [];
+  }) async => const [];
 
   @override
   Future<void> opsApproveApplication(String id, {String? note}) async {}
@@ -743,10 +753,10 @@ class InMemoryFoodRepository implements FoodRepository {
 
   @override
   Future<DeliveryOrg> getDeliveryOrg() async => const DeliveryOrg(
-        id: 'local-org',
-        name: 'Local fleet',
-        ownerUserId: 'local',
-      );
+    id: 'local-org',
+    name: 'Local fleet',
+    ownerUserId: 'local',
+  );
 
   @override
   Future<List<DeliveryMember>> getDeliveryMembers() async => const [];
@@ -786,8 +796,7 @@ class InMemoryFoodRepository implements FoodRepository {
   @override
   Future<List<CustomerReport>> opsListReports({
     String status = 'pending',
-  }) async =>
-      const [];
+  }) async => const [];
 
   @override
   Future<CustomerReport> opsReviewReport(

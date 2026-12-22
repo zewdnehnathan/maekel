@@ -525,10 +525,17 @@ async function boot() {
 
   app.get('/v1/ride/driver/history', async (req) => {
     const user = await authorizeRide(requireAuth(req));
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid history cursor', 400, 'validation_error'); } if (!cursor?.createdAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid history cursor', 400, 'validation_error'); }
+    const params: unknown[] = [user.sub]; let after = '';
+    if (cursor) { params.push(cursor.createdAt, cursor.id); after = `AND (t.created_at, t.id) < ($2::timestamptz, $3)`; }
+    params.push(q.limit + 1);
     const result = await pool.query(`SELECT t.*, r.received_at AS cash_received_at FROM trips t
       JOIN drivers d ON d.id = t.driver_id LEFT JOIN ride_cash_receipts r ON r.trip_id = t.id
-      WHERE d.user_id = $1 AND t.status IN ('completed','cancelled') ORDER BY t.created_at DESC LIMIT 30`, [user.sub]);
-    return { items: result.rows.map(mapTrip) };
+      WHERE d.user_id = $1 AND t.status IN ('completed','cancelled') ${after} ORDER BY t.created_at DESC, t.id DESC LIMIT $${params.length}`, params);
+    const hasMore = result.rows.length > q.limit; const rows = hasMore ? result.rows.slice(0, q.limit) : result.rows; const last = rows.at(-1);
+    return { items: rows.map(mapTrip), next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/ride/driver/trips/:id/accept', async (req) => {
@@ -678,10 +685,18 @@ async function boot() {
   app.get('/v1/ride/ops/drivers', async (req) => {
     const user = await authorizeRide(requireAuth(req));
     requireRole(user, [...opsStaff]);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { approved?: boolean; name?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid driver cursor', 400, 'validation_error'); } if (cursor?.approved === undefined || !cursor.name || !cursor.id) throw new AppError('Invalid driver cursor', 400, 'validation_error'); }
+    const params: unknown[] = []; let after = '';
+    if (cursor) { params.push(cursor.approved, cursor.name, cursor.id); after = `WHERE (is_approved < $1 OR (is_approved = $1 AND (name, id) > ($2, $3)))`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM drivers ORDER BY is_approved DESC, name ASC`,
+      `SELECT * FROM drivers ${after} ORDER BY is_approved DESC, name ASC, id ASC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(row => mapDriver(row)) };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(row => mapDriver(row)), next: hasMore && last ? Buffer.from(JSON.stringify({ approved: last.is_approved, name: last.name, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/ride/ops/drivers/:id/approve', async (req) => {
@@ -715,13 +730,20 @@ async function boot() {
   app.get('/v1/ride/ops/trips/active', async (req) => {
     const user = await authorizeRide(requireAuth(req));
     requireRole(user, [...opsStaff]);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid trip cursor', 400, 'validation_error'); } if (!cursor?.createdAt || !cursor.id) throw new AppError('Invalid trip cursor', 400, 'validation_error'); }
+    const params: unknown[] = []; let after = '';
+    if (cursor) { params.push(cursor.createdAt, cursor.id); after = `AND (created_at, id) < ($1::timestamptz, $2)`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT * FROM trips
        WHERE status NOT IN ('completed','cancelled')
-       ORDER BY created_at DESC
-       LIMIT 100`,
+       ${after} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapTrip) };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapTrip), next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/ride/ops/trips/:id/cancel', async (req) => {
@@ -797,19 +819,19 @@ async function boot() {
         status: z
           .enum(['pending', 'warned', 'suspended', 'ignored', 'all'])
           .default('pending'),
+        limit: z.coerce.number().int().min(1).max(100).default(24),
+        cursor: z.string().optional(),
       })
       .parse(req.query ?? {});
-    const res =
-      q.status === 'all'
-        ? await pool.query(
-            `SELECT * FROM misconduct_reports ORDER BY created_at DESC LIMIT 100`,
-          )
-        : await pool.query(
-            `SELECT * FROM misconduct_reports WHERE status = $1
-             ORDER BY (priority = 'urgent') DESC, created_at ASC LIMIT 100`,
-            [q.status],
-          );
-    return { items: res.rows.map(mapMisconductReport) };
+    let cursor: { urgent?: boolean; createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid report cursor', 400, 'validation_error'); } if (cursor?.urgent === undefined || !cursor.createdAt || !cursor.id) throw new AppError('Invalid report cursor', 400, 'validation_error'); }
+    const params: unknown[] = []; const clauses: string[] = [];
+    if (q.status !== 'all') { params.push(q.status); clauses.push(`status = $${params.length}`); }
+    if (cursor) { params.push(cursor.urgent, cursor.createdAt, cursor.id); const u = params.length - 2; const c = params.length - 1; const i = params.length; clauses.push(`((priority = 'urgent') < $${u} OR ((priority = 'urgent') = $${u} AND (created_at, id) > ($${c}::timestamptz, $${i})))`); }
+    params.push(q.limit + 1);
+    const res = await pool.query(`SELECT * FROM misconduct_reports ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''} ORDER BY (priority = 'urgent') DESC, created_at ASC, id ASC LIMIT $${params.length}`, params);
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapMisconductReport), next: hasMore && last ? Buffer.from(JSON.stringify({ urgent: last.priority === 'urgent', createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/ride/ops/misconduct-reports/:id/review', async (req) => {

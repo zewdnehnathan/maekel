@@ -7,6 +7,7 @@ import '../../../app/theme.dart';
 import '../components/food_shell.dart';
 import '../models/food_models.dart';
 import '../providers/food_providers.dart';
+import '../services/api_food_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -40,8 +41,7 @@ class FoodMerchantScreen extends ConsumerWidget {
               backgroundColor: MaekelColors.food,
               foregroundColor: MaekelColors.ink,
               label: Text(
-                AppLocalizations.of(context)!
-                    .foodCartTotal(cart.subtotalEtb),
+                AppLocalizations.of(context)!.foodCartTotal(cart.subtotalEtb),
               ),
             )
           : null,
@@ -55,10 +55,8 @@ class FoodMerchantScreen extends ConsumerWidget {
               height: 160,
               width: double.infinity,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                height: 160,
-                color: MaekelColors.panelLift,
-              ),
+              errorBuilder: (_, __, ___) =>
+                  Container(height: 160, color: MaekelColors.panelLift),
             ),
           ),
           const SizedBox(height: 12),
@@ -113,10 +111,8 @@ class FoodMerchantScreen extends ConsumerWidget {
                   trailing: unavailable
                       ? Text(
                           l10n.foodUnavailable,
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: MaekelColors.danger,
-                                  ),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: MaekelColors.danger),
                         )
                       : IconButton.filled(
                           onPressed: () => _addItem(context, ref, item),
@@ -130,6 +126,14 @@ class FoodMerchantScreen extends ConsumerWidget {
               ),
             );
           }),
+          if (ref.watch(foodRepositoryProvider) case final ApiFoodRepository api
+              when api.hasMoreMenu(merchantId))
+            Center(
+              child: TextButton(
+                onPressed: () => api.loadMoreMenu(merchantId),
+                child: const Text('Load more dishes'),
+              ),
+            ),
         ],
       ),
     );
@@ -182,7 +186,9 @@ class FoodMerchantScreen extends ConsumerWidget {
                       }),
                       FilledButton(
                         onPressed: () => Navigator.pop(context, selected),
-                        child: Text(AppLocalizations.of(context)!.foodAddToCart),
+                        child: Text(
+                          AppLocalizations.of(context)!.foodAddToCart,
+                        ),
                       ),
                     ],
                   ),
@@ -197,17 +203,13 @@ class FoodMerchantScreen extends ConsumerWidget {
     }
 
     try {
-      await ref.read(foodRepositoryProvider).addToCart(
-            item: item,
-            quantity: 1,
-            modifierIds: selected.toList(),
-          );
+      await ref
+          .read(foodRepositoryProvider)
+          .addToCart(item: item, quantity: 1, modifierIds: selected.toList());
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.foodAdded(item.name),
-            ),
+            content: Text(AppLocalizations.of(context)!.foodAdded(item.name)),
           ),
         );
       }
@@ -233,11 +235,9 @@ class FoodMerchantScreen extends ConsumerWidget {
       );
       if (clear == true) {
         await ref.read(foodRepositoryProvider).clearCart();
-        await ref.read(foodRepositoryProvider).addToCart(
-              item: item,
-              quantity: 1,
-              modifierIds: selected.toList(),
-            );
+        await ref
+            .read(foodRepositoryProvider)
+            .addToCart(item: item, quantity: 1, modifierIds: selected.toList());
       }
     }
   }

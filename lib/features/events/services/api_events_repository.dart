@@ -30,6 +30,22 @@ class ApiEventsRepository implements EventsRepository {
   List<EventTicket> _myTickets = const [];
   List<EventChatThread> _eventChats = const [];
   EventFilters _lastFilters = const EventFilters();
+  String? _catalogCursor;
+  bool _catalogHasMore = false;
+  bool _catalogLoadingMore = false;
+  String? _myEventsCursor;
+  String? _myTicketsCursor;
+  String? _eventChatsCursor;
+  bool _privatePagesInitialized = false;
+  final Map<String, String?> _attendeeCursors = {};
+  final Map<String, String?> _reservationMessageCursors = {};
+  List<MaekelEvent> _opsPending = const [];
+  List<MaekelEvent> _opsLive = const [];
+  List<EventHostReport> _opsReports = const [];
+  String? _opsPendingCursor;
+  String? _opsLiveCursor;
+  String? _opsReportsCursor;
+  bool _opsInitialized = false;
 
   @override
   String? hostWarning;
@@ -97,7 +113,7 @@ class ApiEventsRepository implements EventsRepository {
       if (items.isNotEmpty) _subcities = items;
     } catch (_) {}
 
-    final query = <String, String>{};
+    final query = <String, String>{'limit': '24'};
     if (f.query.trim().isNotEmpty) query['query'] = f.query.trim();
     if (f.categoryId != null) query['categoryId'] = f.categoryId!;
     if (f.subcity != null) query['subcity'] = f.subcity!;
@@ -108,25 +124,63 @@ class ApiEventsRepository implements EventsRepository {
         .map(_parseEvent)
         .toList();
     _catalog = items;
+    _catalogCursor = raw['next'] as String?;
+    _catalogHasMore = _catalogCursor != null;
     for (final e in items) {
       if (!_myEvents.any((mine) => mine.id == e.id)) _events[e.id] = e;
     }
     _notify();
   }
 
+  bool get hasMoreCatalog => _catalogHasMore;
+
+  Future<void> loadMoreCatalog() async {
+    if (_catalogLoadingMore || !_catalogHasMore || _catalogCursor == null)
+      return;
+    _catalogLoadingMore = true;
+    try {
+      final f = _lastFilters;
+      final query = <String, String>{'limit': '24', 'cursor': _catalogCursor!};
+      if (f.query.trim().isNotEmpty) query['query'] = f.query.trim();
+      if (f.categoryId != null) query['categoryId'] = f.categoryId!;
+      if (f.subcity != null) query['subcity'] = f.subcity!;
+      final raw = await _client.get('/v1/events/events', query: query);
+      final items = ((raw['items'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseEvent)
+          .toList();
+      _catalog = [..._catalog, ...items];
+      for (final event in items) {
+        if (!_myEvents.any((mine) => mine.id == event.id))
+          _events[event.id] = event;
+      }
+      _catalogCursor = raw['next'] as String?;
+      _catalogHasMore = _catalogCursor != null;
+      _notify();
+    } finally {
+      _catalogLoadingMore = false;
+    }
+  }
+
   @override
   Future<void> refreshAuthed() async {
     final generation = _authGeneration;
     try {
-      final mine = await _client.get('/v1/events/my-events', auth: true);
+      final mine = await _client.get(
+        '/v1/events/my-events',
+        auth: true,
+        query: {'limit': '24'},
+      );
       if (generation != _authGeneration) return;
       hostWarning = mine['warning'] as String?;
       hostSuspended = mine['suspended'] == true;
-      _myEvents = ((mine['items'] as List?) ?? const [])
+      final freshEvents = ((mine['items'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(_parseEvent)
           .toList();
-      for (final e in _myEvents) {
+      _myEvents = _mergeById(_myEvents, freshEvents, (event) => event.id);
+      if (!_privatePagesInitialized) _myEventsCursor = mine['next'] as String?;
+      for (final e in freshEvents) {
         _events[e.id] = e;
       }
     } catch (_) {
@@ -137,38 +191,128 @@ class ApiEventsRepository implements EventsRepository {
     }
 
     try {
-      final tickets = await _client.get('/v1/events/my-tickets', auth: true);
+      final tickets = await _client.get(
+        '/v1/events/my-tickets',
+        auth: true,
+        query: {'limit': '24'},
+      );
       if (generation != _authGeneration) return;
-      _myTickets = ((tickets['items'] as List?) ?? const [])
+      final freshTickets = ((tickets['items'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(_parseTicket)
           .toList();
+      _myTickets = _mergeById(_myTickets, freshTickets, (ticket) => ticket.id);
+      if (!_privatePagesInitialized)
+        _myTicketsCursor = tickets['next'] as String?;
     } catch (_) {
       if (generation != _authGeneration) return;
       _myTickets = const [];
     }
 
     try {
-      final chats = await _client.get('/v1/events/reservations/chats', auth: true);
+      final chats = await _client.get(
+        '/v1/events/reservations/chats',
+        auth: true,
+        query: {'limit': '24'},
+      );
       if (generation != _authGeneration) return;
-      _eventChats = ((chats['items'] as List?) ?? const [])
+      final freshChats = ((chats['items'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
-          .map((j) => EventChatThread(
-                ticketId: j['ticketId'] as String,
-                eventId: j['eventId'] as String,
-                eventTitle: (j['eventTitle'] as String?) ?? 'Event',
-                isHost: j['isHost'] == true,
-                unread: (j['unread'] as num?)?.toInt() ?? 0,
-                participantName:
-                    (j['participantName'] as String?)?.trim().isNotEmpty == true
-                        ? (j['participantName'] as String).trim()
-                        : (j['isHost'] == true ? 'Attendee' : 'Event host'),
-              ))
+          .map(_parseEventChat)
           .toList();
+      _eventChats = _mergeById(
+        _eventChats,
+        freshChats,
+        (chat) => chat.ticketId,
+      );
+      if (!_privatePagesInitialized)
+        _eventChatsCursor = chats['next'] as String?;
     } catch (_) {
       if (generation != _authGeneration) return;
       _eventChats = const [];
     }
+    _privatePagesInitialized = true;
+    _notify();
+  }
+
+  EventChatThread _parseEventChat(Map<String, dynamic> j) => EventChatThread(
+    ticketId: j['ticketId'] as String,
+    eventId: j['eventId'] as String,
+    eventTitle: (j['eventTitle'] as String?) ?? 'Event',
+    isHost: j['isHost'] == true,
+    unread: (j['unread'] as num?)?.toInt() ?? 0,
+    participantName:
+        (j['participantName'] as String?)?.trim().isNotEmpty == true
+        ? (j['participantName'] as String).trim()
+        : (j['isHost'] == true ? 'Attendee' : 'Event host'),
+  );
+
+  List<T> _mergeById<T>(
+    List<T> existing,
+    List<T> fresh,
+    String Function(T) idOf,
+  ) {
+    final freshIds = fresh.map(idOf).toSet();
+    return [
+      ...fresh,
+      ...existing.where((item) => !freshIds.contains(idOf(item))),
+    ];
+  }
+
+  bool get hasMoreMyEvents => _myEventsCursor != null;
+  bool get hasMoreMyTickets => _myTicketsCursor != null;
+  bool get hasMoreEventChats => _eventChatsCursor != null;
+
+  Future<void> loadMoreMyEvents() => _loadMorePrivateEvents();
+  Future<void> _loadMorePrivateEvents() async {
+    final cursor = _myEventsCursor;
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/events/my-events',
+      auth: true,
+      query: {'limit': '24', 'cursor': cursor},
+    );
+    final items = ((raw['items'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseEvent)
+        .toList();
+    _myEvents = _mergeById(_myEvents, items, (event) => event.id);
+    _myEventsCursor = raw['next'] as String?;
+    for (final event in items) _events[event.id] = event;
+    _notify();
+  }
+
+  Future<void> loadMoreMyTickets() async {
+    final cursor = _myTicketsCursor;
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/events/my-tickets',
+      auth: true,
+      query: {'limit': '24', 'cursor': cursor},
+    );
+    final items = ((raw['items'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseTicket)
+        .toList();
+    _myTickets = _mergeById(_myTickets, items, (ticket) => ticket.id);
+    _myTicketsCursor = raw['next'] as String?;
+    _notify();
+  }
+
+  Future<void> loadMoreEventChats() async {
+    final cursor = _eventChatsCursor;
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/events/reservations/chats',
+      auth: true,
+      query: {'limit': '24', 'cursor': cursor},
+    );
+    final items = ((raw['items'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseEventChat)
+        .toList();
+    _eventChats = _mergeById(_eventChats, items, (chat) => chat.ticketId);
+    _eventChatsCursor = raw['next'] as String?;
     _notify();
   }
 
@@ -183,6 +327,12 @@ class ApiEventsRepository implements EventsRepository {
     _myEvents = const [];
     _myTickets = const [];
     _eventChats = const [];
+    _myEventsCursor = null;
+    _myTicketsCursor = null;
+    _eventChatsCursor = null;
+    _privatePagesInitialized = false;
+    _attendeeCursors.clear();
+    _reservationMessageCursors.clear();
     _notify();
   }
 
@@ -332,11 +482,18 @@ class ApiEventsRepository implements EventsRepository {
   }
 
   @override
-  Future<List<EventAttendee>> getAttendees(String eventId) async {
+  Future<List<EventAttendee>> getAttendees(
+    String eventId, {
+    bool more = false,
+  }) async {
+    final cursor = more ? _attendeeCursors[eventId] : null;
+    if (more && cursor == null) return const [];
     final raw = await _client.get(
       '/v1/events/events/$eventId/attendees',
       auth: true,
+      query: {'limit': '50', if (cursor != null) 'cursor': cursor},
     ) as Map<String, dynamic>;
+    _attendeeCursors[eventId] = raw['next'] as String?;
     final code = raw['checkInCode'] as String?;
     final event = _events[eventId];
     if (event != null && code != null) {
@@ -367,6 +524,7 @@ class ApiEventsRepository implements EventsRepository {
         createdAt: event.createdAt,
         updatedAt: event.updatedAt,
       );
+
       _notify();
     }
     return ((raw['items'] as List?) ?? const [])
@@ -391,6 +549,8 @@ class ApiEventsRepository implements EventsRepository {
         )
         .toList();
   }
+
+  bool hasMoreAttendees(String eventId) => _attendeeCursors[eventId] != null;
 
   @override
   Future<String?> getCheckInCode(String eventId) async {
@@ -424,6 +584,7 @@ class ApiEventsRepository implements EventsRepository {
     final raw = await _client.get(
       '/v1/events/ops/queue',
       auth: true,
+      query: {'limit': '24'},
     ) as Map<String, dynamic>;
     final pending = ((raw['pending'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
@@ -435,17 +596,72 @@ class ApiEventsRepository implements EventsRepository {
         .toList();
     final reports = ((raw['reports'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
-        .map(
-          (j) => EventHostReport(
-            id: j['id'] as String,
-            eventId: j['eventId'] as String,
-            eventTitle: j['eventTitle'] as String,
-            organizerName: j['organizerName'] as String,
-            reason: j['reason'] as String,
-          ),
-        )
+        .map(_parseHostReport)
         .toList();
-    return EventsOpsQueue(pending: pending, live: live, reports: reports);
+    _opsPending = _mergeById(_opsPending, pending, (event) => event.id);
+    _opsLive = _mergeById(_opsLive, live, (event) => event.id);
+    _opsReports = _mergeById(_opsReports, reports, (report) => report.id);
+    if (!_opsInitialized) {
+      _opsPendingCursor = raw['nextPending'] as String?;
+      _opsLiveCursor = raw['nextLive'] as String?;
+      _opsReportsCursor = raw['nextReports'] as String?;
+      _opsInitialized = true;
+    }
+    return EventsOpsQueue(
+      pending: _opsPending,
+      live: _opsLive,
+      reports: _opsReports,
+    );
+  }
+
+  bool get hasMoreOpsPending => _opsPendingCursor != null;
+  bool get hasMoreOpsLive => _opsLiveCursor != null;
+  bool get hasMoreOpsReports => _opsReportsCursor != null;
+
+  Future<EventsOpsQueue> loadMoreOpsQueue(String section) async {
+    final cursor = switch (section) {
+      'pending' => _opsPendingCursor,
+      'live' => _opsLiveCursor,
+      _ => _opsReportsCursor,
+    };
+    if (cursor == null)
+      return EventsOpsQueue(
+        pending: _opsPending,
+        live: _opsLive,
+        reports: _opsReports,
+      );
+    final raw = await _client.get(
+      '/v1/events/ops/queue',
+      auth: true,
+      query: {'limit': '24', '${section}Cursor': cursor},
+    );
+    if (section == 'pending') {
+      final items = ((raw['pending'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseEvent)
+          .toList();
+      _opsPending = _mergeById(_opsPending, items, (event) => event.id);
+      _opsPendingCursor = raw['nextPending'] as String?;
+    } else if (section == 'live') {
+      final items = ((raw['live'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseEvent)
+          .toList();
+      _opsLive = _mergeById(_opsLive, items, (event) => event.id);
+      _opsLiveCursor = raw['nextLive'] as String?;
+    } else {
+      final items = ((raw['reports'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseHostReport)
+          .toList();
+      _opsReports = _mergeById(_opsReports, items, (report) => report.id);
+      _opsReportsCursor = raw['nextReports'] as String?;
+    }
+    return EventsOpsQueue(
+      pending: _opsPending,
+      live: _opsLive,
+      reports: _opsReports,
+    );
   }
 
   @override
@@ -486,12 +702,22 @@ class ApiEventsRepository implements EventsRepository {
   Future<List<ReservationMessage>> getReservationMessages(
     String ticketId, {
     bool read = false,
+    bool older = false,
   }) async {
+    final cursor = older ? _reservationMessageCursors[ticketId] : null;
+    if (older && cursor == null) return const [];
     final raw = await _client.get(
       '/v1/events/reservations/$ticketId/messages',
       auth: true,
-      query: {'read': '$read'},
+      query: {
+        'limit': '50',
+        'read': '$read',
+        if (cursor != null) 'cursor': cursor,
+      },
     );
+    if (older || !_reservationMessageCursors.containsKey(ticketId)) {
+      _reservationMessageCursors[ticketId] = raw['next'] as String?;
+    }
     return (raw['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(
@@ -506,6 +732,9 @@ class ApiEventsRepository implements EventsRepository {
         )
         .toList();
   }
+
+  bool hasMoreReservationMessages(String ticketId) =>
+      _reservationMessageCursors[ticketId] != null;
 
   @override
   Future<void> sendReservationMessage(
@@ -606,6 +835,14 @@ class ApiEventsRepository implements EventsRepository {
       updatedAt: parseDt(j['updatedAt']),
     );
   }
+
+  EventHostReport _parseHostReport(Map<String, dynamic> j) => EventHostReport(
+    id: j['id'] as String,
+    eventId: j['eventId'] as String,
+    eventTitle: j['eventTitle'] as String,
+    organizerName: j['organizerName'] as String,
+    reason: j['reason'] as String,
+  );
 
   EventTicket _parseTicket(Map<String, dynamic> j) {
     return EventTicket(

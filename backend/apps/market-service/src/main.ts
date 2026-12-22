@@ -71,6 +71,10 @@ async function boot() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (user_id, ad_id)
     )`,
+    `CREATE INDEX IF NOT EXISTS ads_seller_created_id_idx ON ads (seller_id, created_at DESC, id DESC)`,
+    `CREATE INDEX IF NOT EXISTS ads_approved_created_id_idx ON ads (created_at DESC, id DESC) WHERE status = 'approved'`,
+    `CREATE INDEX IF NOT EXISTS ads_approved_price_id_idx ON ads (price_etb, id) WHERE status = 'approved'`,
+    `CREATE INDEX IF NOT EXISTS favorites_user_created_ad_idx ON favorites (user_id, created_at DESC, ad_id DESC)`,
     `CREATE TABLE IF NOT EXISTS reports (
       id UUID PRIMARY KEY,
       ad_id UUID NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
@@ -303,7 +307,11 @@ async function boot() {
         categoryId: z.string().optional(),
         subcity: z.string().optional(),
         condition: z.string().optional(),
+        minPrice: z.coerce.number().int().min(0).optional(),
+        maxPrice: z.coerce.number().int().min(0).optional(),
         sort: z.enum(['topRated', 'newest', 'priceLow', 'priceHigh']).optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(24),
+        cursor: z.string().optional(),
       })
       .parse(req.query ?? {});
 
@@ -319,19 +327,52 @@ async function boot() {
     if (q.categoryId) add(`a.category_id = ?`, q.categoryId);
     if (q.subcity) add(`a.subcity = ?`, q.subcity);
     if (q.condition) add(`a.condition = ?`, q.condition);
+    if (q.minPrice !== undefined) add(`a.price_etb >= ?`, q.minPrice);
+    if (q.maxPrice !== undefined) add(`a.price_etb <= ?`, q.maxPrice);
     if (q.query) {
       params.push(`%${q.query.toLowerCase()}%`);
       clauses.push(
-        `(LOWER(a.title) LIKE $${params.length} OR LOWER(a.description) LIKE $${params.length})`,
+        `(LOWER(a.title) LIKE $${params.length} OR LOWER(a.description) LIKE $${params.length} OR LOWER(a.subcity) LIKE $${params.length})`,
       );
     }
     const orders = {
-      topRated: 'rating.average DESC NULLS LAST, a.created_at DESC, a.id ASC',
-      newest: 'a.created_at DESC',
-      priceLow: 'a.price_etb ASC',
-      priceHigh: 'a.price_etb DESC',
+      topRated: 'rating.average DESC NULLS LAST, a.created_at DESC, a.id DESC',
+      newest: 'a.created_at DESC, a.id DESC',
+      priceLow: 'a.price_etb ASC, a.id ASC',
+      priceHigh: 'a.price_etb DESC, a.id DESC',
     } as const;
     const topRated = q.sort === 'topRated';
+    const sort = q.sort ?? 'newest';
+    type AdCursor = { sort: typeof sort; createdAt: string; id: string; priceEtb?: number; rating?: number | null };
+    let cursor: AdCursor | undefined;
+    if (q.cursor) {
+      try {
+        cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')) as AdCursor;
+        if (
+          cursor.sort !== sort ||
+          !z.uuid().safeParse(cursor.id).success ||
+          !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success
+        ) throw new Error('bad cursor');
+      } catch {
+        throw new AppError('Invalid listing cursor', 400, 'validation_error');
+      }
+    }
+    if (cursor) {
+      if (sort === 'newest') {
+        params.push(cursor.createdAt, cursor.id);
+        clauses.push(`(a.created_at, a.id) < ($${params.length - 1}::timestamptz, $${params.length})`);
+      } else if (sort === 'priceLow' || sort === 'priceHigh') {
+        if (!Number.isInteger(cursor.priceEtb)) throw new AppError('Invalid listing cursor', 400, 'validation_error');
+        params.push(cursor.priceEtb, cursor.id);
+        const op = sort === 'priceLow' ? '>' : '<';
+        clauses.push(`(a.price_etb ${op} $${params.length - 1} OR (a.price_etb = $${params.length - 1} AND a.id ${op} $${params.length}))`);
+      } else {
+        params.push(cursor.rating ?? null, cursor.createdAt, cursor.id);
+        const [ratingParam, createdParam, idParam] = [params.length - 2, params.length - 1, params.length];
+        clauses.push(`((rating.average IS NULL AND $${ratingParam}::float8 IS NULL AND (a.created_at < $${createdParam}::timestamptz OR (a.created_at = $${createdParam}::timestamptz AND a.id < $${idParam}))) OR (rating.average IS NULL AND $${ratingParam}::float8 IS NOT NULL) OR (rating.average < $${ratingParam}::float8) OR (rating.average = $${ratingParam}::float8 AND (a.created_at < $${createdParam}::timestamptz OR (a.created_at = $${createdParam}::timestamptz AND a.id < $${idParam}))))`);
+      }
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT a.* ${topRated ? ', rating.average AS seller_rating_average' : ''}
        FROM ads a
@@ -340,13 +381,24 @@ async function boot() {
          SELECT seller_id, AVG(stars)::float8 AS average
          FROM seller_ratings GROUP BY seller_id
        ) rating ON rating.seller_id = a.seller_id` : ''}
-       WHERE ${clauses.join(' AND ')} ORDER BY ${orders[q.sort ?? 'newest']}`,
+       WHERE ${clauses.join(' AND ')} ORDER BY ${orders[sort]} LIMIT $${params.length}`,
       params,
     );
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    const next = hasMore && last ? Buffer.from(JSON.stringify({
+      sort,
+      createdAt: last.created_at,
+      id: last.id,
+      ...(sort === 'priceLow' || sort === 'priceHigh' ? { priceEtb: last.price_etb } : {}),
+      ...(sort === 'topRated' ? { rating: last.seller_rating_average ?? null } : {}),
+    })).toString('base64url') : null;
     return {
-      items: res.rows.map((row) => topRated
+      items: rows.map((row) => topRated
         ? { ...mapAd(row), sellerRatingAverage: row.seller_rating_average }
         : mapAd(row)),
+      next,
     };
   });
 
@@ -547,11 +599,24 @@ async function boot() {
 
   app.get('/v1/market/my-ads', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt: string; id: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid listing cursor', 400, 'validation_error'); }
+      if (!cursor?.createdAt || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid listing cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [user.sub];
+    const after = cursor ? (params.push(cursor.createdAt, cursor.id), `AND (created_at, id) < ($2::timestamptz, $3)`) : '';
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM ads WHERE seller_id = $1 ORDER BY created_at DESC`,
-      [user.sub],
+      `SELECT * FROM ads WHERE seller_id = $1 ${after} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapAd) };
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    return { items: rows.map(mapAd), next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.patch('/v1/market/ads/:id/status', async (req) => {
@@ -697,14 +762,27 @@ async function boot() {
 
   app.get('/v1/market/favorites', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt: string; id: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid listing cursor', 400, 'validation_error'); }
+      if (!cursor?.createdAt || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid listing cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [user.sub];
+    const after = cursor ? (params.push(cursor.createdAt, cursor.id), `AND (f.created_at, a.id) < ($2::timestamptz, $3)`) : '';
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT a.* FROM favorites f
        JOIN ads a ON a.id = f.ad_id
        WHERE f.user_id = $1 AND a.status = 'approved'
-       ORDER BY f.created_at DESC`,
-      [user.sub],
+       ${after} ORDER BY f.created_at DESC, a.id DESC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapAd) };
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    return { items: rows.map(mapAd), next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/market/ads/:id/report', async (req) => {

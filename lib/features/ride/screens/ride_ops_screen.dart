@@ -61,6 +61,28 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
     }
   }
 
+  Future<void> _loadMore(String section) async {
+    final repo = ref.read(rideRepositoryProvider);
+    if (repo is! ApiRideRepository) return;
+    try {
+      if (section == 'drivers') {
+        final items = await repo.loadMoreOpsDrivers();
+        if (mounted) setState(() => _drivers = items);
+      } else if (section == 'trips') {
+        final items = await repo.loadMoreOpsTrips();
+        if (mounted) setState(() => _active = items);
+      } else {
+        final items = await repo.loadMoreOpsReports();
+        if (mounted) setState(() => _reports = items);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
   Future<String?> _reason() async {
     final l10n = AppLocalizations.of(context)!;
     var note = '';
@@ -394,6 +416,13 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
+                if (repo is ApiRideRepository && repo.hasMoreOpsReports)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _loadMore('reports'),
+                      child: const Text('Load more reports'),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Text(
                   AppLocalizations.of(context)!.rideFareConfig.toUpperCase(),
@@ -513,6 +542,13 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                   ),
                   const SizedBox(height: 8),
                 ],
+                if (repo is ApiRideRepository && repo.hasMoreOpsDrivers)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _loadMore('drivers'),
+                      child: const Text('Load more drivers'),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Text(
                   AppLocalizations.of(context)!
@@ -583,6 +619,13 @@ class _RideOpsScreenState extends ConsumerState<RideOpsScreen> {
                     ),
                     const SizedBox(height: 8),
                   ],
+                if (repo is ApiRideRepository && repo.hasMoreOpsTrips)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _loadMore('trips'),
+                      child: const Text('Load more trips'),
+                    ),
+                  ),
               ],
             ),
     );

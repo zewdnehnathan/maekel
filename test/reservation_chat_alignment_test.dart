@@ -66,12 +66,15 @@ void main() {
 class _Messages implements EventsRepository {
   _Messages(this.host);
   final bool host;
+  @override
+  List<EventChatThread> getEventChats() => const [];
   static const opening =
       'I just reserved three places. Should I transfer the payment to the account you provided?';
   @override
   Future<List<ReservationMessage>> getReservationMessages(
     String ticketId, {
     bool read = false,
+    bool older = false,
   }) async => [
     ReservationMessage(id: '1', senderId: 'guest', text: opening, mine: !host),
     ReservationMessage(

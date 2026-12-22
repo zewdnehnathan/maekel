@@ -103,7 +103,9 @@ int compareAdsBySellerRating(
   Map<String, double> averages,
 ) {
   // An unrated seller sorts below even a one-star seller.
-  final byRating = (averages[b.sellerId] ?? 0).compareTo(averages[a.sellerId] ?? 0);
+  final byRating = (averages[b.sellerId] ?? 0).compareTo(
+    averages[a.sellerId] ?? 0,
+  );
   if (byRating != 0) return byRating;
   final byDate = b.createdAt.compareTo(a.createdAt);
   return byDate == 0 ? a.id.compareTo(b.id) : byDate;
@@ -153,10 +155,18 @@ class InMemoryMarketRepository implements MarketRepository {
     // Category taxonomy only — no demo sellers or ads.
     _categories.addAll(const [
       MarketCategory(id: 'phones', name: 'Phones & Tablets', iconName: 'phone'),
-      MarketCategory(id: 'electronics', name: 'Electronics', iconName: 'devices'),
+      MarketCategory(
+        id: 'electronics',
+        name: 'Electronics',
+        iconName: 'devices',
+      ),
       MarketCategory(id: 'vehicles', name: 'Vehicles', iconName: 'car'),
       MarketCategory(id: 'property', name: 'Property', iconName: 'home'),
-      MarketCategory(id: 'furniture', name: 'Home & Furniture', iconName: 'chair'),
+      MarketCategory(
+        id: 'furniture',
+        name: 'Home & Furniture',
+        iconName: 'chair',
+      ),
       MarketCategory(id: 'fashion', name: 'Fashion', iconName: 'checkroom'),
     ]);
   }
@@ -216,7 +226,9 @@ class InMemoryMarketRepository implements MarketRepository {
 
   @override
   List<MarketAd> searchAds(MarketFilters filters) {
-    Iterable<MarketAd> result = _ads.where((a) => a.status == AdStatus.approved);
+    Iterable<MarketAd> result = _ads.where(
+      (a) => a.status == AdStatus.approved,
+    );
 
     if (filters.categoryId != null) {
       result = result.where((a) => a.categoryId == filters.categoryId);
@@ -369,7 +381,8 @@ class InMemoryMarketRepository implements MarketRepository {
     final idx = _ads.indexWhere((a) => a.id == adId);
     if (idx < 0) throw StateError('Ad not found');
     final current = _ads[idx];
-    final material = title != null ||
+    final material =
+        title != null ||
         description != null ||
         priceEtb != null ||
         photoUrls != null ||
@@ -474,8 +487,7 @@ class InMemoryMarketRepository implements MarketRepository {
 
   @override
   Future<MarketOpsQueue> getOpsQueue() async {
-    final pending =
-        _ads.where((a) => a.status == AdStatus.pending).toList();
+    final pending = _ads.where((a) => a.status == AdStatus.pending).toList();
     return MarketOpsQueue(
       pendingAds: pending,
       reports: _openReports
@@ -549,20 +561,16 @@ class InMemoryMarketRepository implements MarketRepository {
     final slug = (id?.trim().isNotEmpty == true)
         ? id!.trim().toLowerCase()
         : trimmed
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-            .replaceAll(RegExp(r'^-+|-+$'), '');
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+              .replaceAll(RegExp(r'^-+|-+$'), '');
     if (slug.isEmpty) {
       throw StateError('Could not build a category id from the name');
     }
     if (_categories.any((c) => c.id == slug)) {
       throw StateError('Category id already exists');
     }
-    final created = MarketCategory(
-      id: slug,
-      name: trimmed,
-      iconName: iconName,
-    );
+    final created = MarketCategory(id: slug, name: trimmed, iconName: iconName);
     _categories.add(created);
     _notify();
     return created;
@@ -601,10 +609,11 @@ class InMemoryMarketRepository implements MarketRepository {
 
   @override
   List<ChatThread> getThreadsForUser(String userId) {
-    final list = _threads
-        .where((t) => t.buyerId == userId || t.sellerId == userId)
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final list =
+        _threads
+            .where((t) => t.buyerId == userId || t.sellerId == userId)
+            .toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return list;
   }
 
@@ -643,8 +652,7 @@ class InMemoryMarketRepository implements MarketRepository {
         id: _id('msg'),
         threadId: thread.id,
         senderId: 'system',
-        body:
-            'Safety tip: Meet in a public place. Inspect before you pay. Maekel never asks for fees via chat.',
+        body: 'Safety tip: Meet in a public place. Inspect before you pay. Maekel never asks for fees via chat.',
         sentAt: DateTime.now(),
       ),
     );
@@ -663,7 +671,8 @@ class InMemoryMarketRepository implements MarketRepository {
       throw ArgumentError('Message empty');
     }
     final idx = _threads.indexWhere(
-      (t) => t.id == threadId && (t.buyerId == senderId || t.sellerId == senderId),
+      (t) =>
+          t.id == threadId && (t.buyerId == senderId || t.sellerId == senderId),
     );
     if (idx < 0) throw StateError('Thread not found');
     final msg = ChatMessage(

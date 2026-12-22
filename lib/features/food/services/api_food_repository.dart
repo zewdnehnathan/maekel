@@ -19,7 +19,29 @@ class ApiFoodRepository implements FoodRepository {
 
   final List<FoodMerchant> _merchants = [];
   final List<MenuItem> _menu = [];
+  final List<String> _merchantSearchIds = [];
+  String? _merchantCursor;
+  String? _merchantSearchKey;
+  bool _merchantHasMore = false;
+  bool _merchantLoading = false;
   final List<FoodOrder> _orders = [];
+  final List<FoodOrder> _merchantOrders = [];
+  String? _customerOrdersCursor;
+  bool _customerOrdersInitialized = false;
+  bool _customerOrdersLoadingMore = false;
+  String? _merchantOrdersCursor;
+  bool _merchantOrdersInitialized = false;
+  bool _merchantOrdersLoadingMore = false;
+  String? _riderAvailableCursor;
+  bool _riderJobsLoadingMore = false;
+  bool _riderJobsInitialized = false;
+  final List<FoodOrder> _riderAvailable = [];
+  final List<FoodOrder> _opsOrders = [];
+  final List<FoodMerchant> _opsMerchants = [];
+  String? _opsOrdersCursor;
+  String? _opsMerchantsCursor;
+  bool _opsBoardInitialized = false;
+  final Map<String, String?> _menuCursors = {};
   final List<SavedPlace> _places = [];
   FoodCart _cart = const FoodCart();
   bool _authed = false;
@@ -33,23 +55,36 @@ class ApiFoodRepository implements FoodRepository {
 
   Future<void> refreshCatalog() async {
     try {
-      final merchantsRaw = await _client.get('/v1/food/merchants');
+      final merchantsRaw = await _client.get(
+        '/v1/food/merchants',
+        query: {'limit': '24'},
+      );
       final merchants = ((merchantsRaw as Map)['items'] as List)
           .cast<Map<String, dynamic>>()
           .map(_parseMerchant)
           .toList();
       final menu = <MenuItem>[];
       for (final m in merchants) {
-        final menuRaw = await _client.get('/v1/food/merchants/${m.id}/menu');
+        final menuRaw = await _client.get(
+          '/v1/food/merchants/${m.id}/menu',
+          query: {'limit': '40'},
+        );
+        _menuCursors[m.id] = menuRaw['next'] as String?;
         menu.addAll(
-          ((menuRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseMenuItem),
+          ((menuRaw as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+            _parseMenuItem,
+          ),
         );
       }
       _merchants
         ..clear()
         ..addAll(merchants);
+      _merchantSearchIds
+        ..clear()
+        ..addAll(merchants.map((merchant) => merchant.id));
+      _merchantCursor = merchantsRaw['next'] as String?;
+      _merchantHasMore = _merchantCursor != null;
+      _merchantSearchKey = _merchantKey(null, '', null);
       _menu
         ..clear()
         ..addAll(menu);
@@ -62,17 +97,29 @@ class ApiFoodRepository implements FoodRepository {
   Future<void> refreshAuthed() async {
     _authed = true;
     try {
-      final cartRaw =
-          await _client.get('/v1/food/cart', auth: true) as Map<String, dynamic>;
+      final cartRaw = await _client.get(
+        '/v1/food/cart',
+        auth: true,
+      ) as Map<String, dynamic>;
       _cart = _parseCart(cartRaw);
-      final ordersRaw = await _client.get('/v1/food/orders', auth: true);
+      final ordersRaw = await _client.get(
+        '/v1/food/orders',
+        auth: true,
+        query: {'limit': '24'},
+      );
+      final firstPage = ((ordersRaw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseOrder)
+          .toList();
+      final firstIds = firstPage.map((order) => order.id).toSet();
+      final existingOrders = List<FoodOrder>.of(_orders);
       _orders
         ..clear()
-        ..addAll(
-          ((ordersRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseOrder),
-        );
+        ..addAll(firstPage)
+        ..addAll(existingOrders.where((order) => !firstIds.contains(order.id)));
+      if (!_customerOrdersInitialized)
+        _customerOrdersCursor = ordersRaw['next'] as String?;
+      _customerOrdersInitialized = true;
       await refreshPlaces();
       _notify();
     } catch (_) {
@@ -85,6 +132,8 @@ class ApiFoodRepository implements FoodRepository {
     _orders.clear();
     _cart = const FoodCart();
     _places.clear();
+    _customerOrdersCursor = null;
+    _customerOrdersInitialized = false;
     _notify();
   }
 
@@ -92,17 +141,45 @@ class ApiFoodRepository implements FoodRepository {
     if (!_authed) return;
     try {
       // Always refresh customer orders so status stays live.
-      final ordersRaw = await _client.get('/v1/food/orders', auth: true);
+      final ordersRaw = await _client.get(
+        '/v1/food/orders',
+        auth: true,
+        query: {'limit': '24'},
+      );
+      final firstPage = ((ordersRaw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseOrder)
+          .toList();
+      final firstIds = firstPage.map((order) => order.id).toSet();
       _orders
-        ..clear()
-        ..addAll(
-          ((ordersRaw as Map)['items'] as List)
-              .cast<Map<String, dynamic>>()
-              .map(_parseOrder),
-        );
+        ..removeWhere((order) => firstIds.contains(order.id))
+        ..insertAll(0, firstPage);
       _notify();
     } catch (_) {
       // Keep last known orders; next tick retries.
+    }
+  }
+
+  bool get hasMoreCustomerOrders => _customerOrdersCursor != null;
+  Future<void> loadMoreCustomerOrders() async {
+    final cursor = _customerOrdersCursor;
+    if (cursor == null || _customerOrdersLoadingMore) return;
+    _customerOrdersLoadingMore = true;
+    try {
+      final raw = await _client.get(
+        '/v1/food/orders',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      );
+      final items = ((raw['items'] as List).cast<Map<String, dynamic>>())
+          .map(_parseOrder)
+          .toList();
+      final ids = _orders.map((order) => order.id).toSet();
+      _orders.addAll(items.where((order) => !ids.contains(order.id)));
+      _customerOrdersCursor = raw['next'] as String?;
+      _notify();
+    } finally {
+      _customerOrdersLoadingMore = false;
     }
   }
 
@@ -110,7 +187,17 @@ class ApiFoodRepository implements FoodRepository {
   Stream<void> get changes => _controller.stream;
 
   @override
-  List<FoodMerchant> getMerchants({MerchantKind? kind, String query = ''}) {
+  List<FoodMerchant> getMerchants({
+    MerchantKind? kind,
+    String query = '',
+    String? subcity,
+  }) {
+    if (_merchantSearchKey == _merchantKey(kind, query, subcity)) {
+      return _merchantSearchIds
+          .map(getMerchant)
+          .whereType<FoodMerchant>()
+          .toList();
+    }
     Iterable<FoodMerchant> list = _merchants;
     if (kind != null) {
       list = list.where((m) => m.kind == kind);
@@ -130,7 +217,116 @@ class ApiFoodRepository implements FoodRepository {
         );
       });
     }
+    if (subcity != null)
+      list = list.where((merchant) => merchant.covers(subcity));
     return list.toList();
+  }
+
+  String _merchantKey(MerchantKind? kind, String query, String? subcity) =>
+      '${kind?.name ?? ''}|${query.trim().toLowerCase()}|${subcity ?? ''}';
+
+  bool get hasMoreMerchants => _merchantHasMore;
+
+  Future<void> ensureMerchantPage(
+    MerchantKind? kind,
+    String query,
+    String? subcity,
+  ) async {
+    final key = _merchantKey(kind, query, subcity);
+    if (_merchantSearchKey == key || _merchantLoading) return;
+    try {
+      await _loadMerchantsPage(kind, query, subcity, reset: true);
+    } catch (_) {}
+  }
+
+  Future<void> loadMoreMerchants(
+    MerchantKind? kind,
+    String query,
+    String? subcity,
+  ) async {
+    if (!_merchantHasMore ||
+        _merchantLoading ||
+        _merchantSearchKey != _merchantKey(kind, query, subcity))
+      return;
+    await _loadMerchantsPage(kind, query, subcity);
+  }
+
+  Future<void> _loadMerchantsPage(
+    MerchantKind? kind,
+    String query,
+    String? subcity, {
+    bool reset = false,
+  }) async {
+    _merchantLoading = true;
+    try {
+      final key = _merchantKey(kind, query, subcity);
+      final params = <String, String>{
+        'limit': '24',
+        if (kind != null) 'kind': kind.name,
+        if (query.trim().isNotEmpty) 'query': query.trim(),
+        if (subcity != null) 'subcity': subcity,
+        if (!reset && _merchantCursor != null) 'cursor': _merchantCursor!,
+      };
+      final raw = await _client.get('/v1/food/merchants', query: params);
+      if (reset) _merchantSearchIds.clear();
+      final items = ((raw['items'] as List).cast<Map<String, dynamic>>())
+          .map(_parseMerchant)
+          .toList();
+      for (final merchant in items) {
+        final idx = _merchants.indexWhere((cached) => cached.id == merchant.id);
+        if (idx < 0)
+          _merchants.add(merchant);
+        else
+          _merchants[idx] = merchant;
+        if (!_merchantSearchIds.contains(merchant.id))
+          _merchantSearchIds.add(merchant.id);
+        final menuRaw = await _client.get(
+          '/v1/food/merchants/${merchant.id}/menu',
+          query: {'limit': '40'},
+        );
+        final menuItems =
+            ((menuRaw['items'] as List).cast<Map<String, dynamic>>())
+                .map(_parseMenuItem)
+                .toList();
+        _menuCursors[merchant.id] = menuRaw['next'] as String?;
+        for (final menuItem in menuItems) {
+          final menuIndex = _menu.indexWhere(
+            (cached) => cached.id == menuItem.id,
+          );
+          if (menuIndex < 0)
+            _menu.add(menuItem);
+          else
+            _menu[menuIndex] = menuItem;
+        }
+      }
+      _merchantCursor = raw['next'] as String?;
+      _merchantHasMore = _merchantCursor != null;
+      _merchantSearchKey = key;
+      _notify();
+    } finally {
+      _merchantLoading = false;
+    }
+  }
+
+  bool hasMoreMenu(String merchantId) => _menuCursors[merchantId] != null;
+  Future<void> loadMoreMenu(String merchantId) async {
+    final cursor = _menuCursors[merchantId];
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/food/merchants/$merchantId/menu',
+      query: {'limit': '40', 'cursor': cursor},
+    );
+    for (final item in (raw['items'] as List).cast<Map<String, dynamic>>().map(
+      _parseMenuItem,
+    )) {
+      final index = _menu.indexWhere((cached) => cached.id == item.id);
+      if (index < 0)
+        _menu.add(item);
+      else
+        _menu[index] = item;
+    }
+    _menuCursors[merchantId] = raw['next'] as String?;
+    _notify();
   }
 
   @override
@@ -184,8 +380,10 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<void> clearCart() async {
-    final raw =
-        await _client.delete('/v1/food/cart', auth: true) as Map<String, dynamic>;
+    final raw = await _client.delete(
+      '/v1/food/cart',
+      auth: true,
+    ) as Map<String, dynamic>;
     _cart = _parseCart(raw);
     _notify();
   }
@@ -270,9 +468,9 @@ class ApiFoodRepository implements FoodRepository {
     _places
       ..clear()
       ..addAll(
-        ((raw as Map)['items'] as List)
-            .cast<Map<String, dynamic>>()
-            .map(_parsePlace),
+        ((raw as Map)['items'] as List).cast<Map<String, dynamic>>().map(
+          _parsePlace,
+        ),
       );
     _notify();
     return getPlaces();
@@ -304,8 +502,10 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<FoodMerchant?> getMyMerchant() async {
-    final raw = await _client.get('/v1/food/merchant/me', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/food/merchant/me',
+      auth: true,
+    ) as Map<String, dynamic>;
     final m = raw['merchant'];
     if (m == null) return null;
     return _parseMerchant(m as Map<String, dynamic>);
@@ -354,20 +554,61 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<List<FoodOrder>> getMerchantOrders() async {
-    final raw = await _client.get('/v1/food/merchant/orders', auth: true);
+    final raw = await _client.get(
+      '/v1/food/merchant/orders',
+      auth: true,
+      query: {'limit': '24'},
+    );
     final items = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseOrder)
         .toList();
+    final firstIds = items.map((order) => order.id).toSet();
+    final existing = List<FoodOrder>.of(_merchantOrders);
+    _merchantOrders
+      ..clear()
+      ..addAll(items)
+      ..addAll(existing.where((order) => !firstIds.contains(order.id)));
+    if (!_merchantOrdersInitialized)
+      _merchantOrdersCursor = raw['next'] as String?;
+    _merchantOrdersInitialized = true;
     for (final o in items) {
       _upsertOrder(o);
     }
-    return items;
+    return List.unmodifiable(_merchantOrders);
+  }
+
+  bool get hasMoreMerchantOrders => _merchantOrdersCursor != null;
+  Future<void> loadMoreMerchantOrders() async {
+    final cursor = _merchantOrdersCursor;
+    if (cursor == null || _merchantOrdersLoadingMore) return;
+    _merchantOrdersLoadingMore = true;
+    try {
+      final raw = await _client.get(
+        '/v1/food/merchant/orders',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      );
+      final items = ((raw['items'] as List).cast<Map<String, dynamic>>())
+          .map(_parseOrder)
+          .toList();
+      final ids = _merchantOrders.map((order) => order.id).toSet();
+      _merchantOrders.addAll(items.where((order) => !ids.contains(order.id)));
+      _merchantOrdersCursor = raw['next'] as String?;
+      for (final order in items) _upsertOrder(order);
+      _notify();
+    } finally {
+      _merchantOrdersLoadingMore = false;
+    }
   }
 
   @override
   Future<List<MenuItem>> getMerchantMenu() async {
-    final raw = await _client.get('/v1/food/merchant/menu', auth: true);
+    final raw = await _client.get(
+      '/v1/food/merchant/menu',
+      auth: true,
+      query: {'limit': '40'},
+    );
     final items = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseMenuItem)
@@ -380,6 +621,34 @@ class ApiFoodRepository implements FoodRepository {
         _menu.add(item);
       }
     }
+    if (!_menuCursors.containsKey('mine'))
+      _menuCursors['mine'] = raw['next'] as String?;
+    _notify();
+    final merchantId =
+        (raw['merchant'] as Map<String, dynamic>)['id'] as String;
+    return getMenu(merchantId);
+  }
+
+  bool get hasMoreMerchantMenu => _menuCursors['mine'] != null;
+  Future<List<MenuItem>> loadMoreMerchantMenu() async {
+    final cursor = _menuCursors['mine'];
+    if (cursor == null) return const [];
+    final raw = await _client.get(
+      '/v1/food/merchant/menu',
+      auth: true,
+      query: {'limit': '40', 'cursor': cursor},
+    );
+    final items = ((raw['items'] as List).cast<Map<String, dynamic>>())
+        .map(_parseMenuItem)
+        .toList();
+    for (final item in items) {
+      final idx = _menu.indexWhere((menuItem) => menuItem.id == item.id);
+      if (idx < 0)
+        _menu.add(item);
+      else
+        _menu[idx] = item;
+    }
+    _menuCursors['mine'] = raw['next'] as String?;
     _notify();
     return items;
   }
@@ -524,18 +793,64 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<RiderJobs> getRiderJobs() async {
-    final raw = await _client.get('/v1/food/rider/jobs', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/food/rider/jobs',
+      auth: true,
+      query: {'limit': '24'},
+    ) as Map<String, dynamic>;
+    final firstPage = ((raw['available'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseOrder)
+        .toList();
+    final firstIds = firstPage.map((order) => order.id).toSet();
+    final existing = List<FoodOrder>.of(_riderAvailable);
+    _riderAvailable
+      ..clear()
+      ..addAll(firstPage)
+      ..addAll(existing.where((order) => !firstIds.contains(order.id)));
+    if (!_riderJobsInitialized) _riderAvailableCursor = raw['next'] as String?;
+    _riderJobsInitialized = true;
+    final active = ((raw['active'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseOrder)
+        .toList();
     return RiderJobs(
-      available: ((raw['available'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>()
-          .map(_parseOrder)
-          .toList(),
-      active: ((raw['active'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>()
-          .map(_parseOrder)
-          .toList(),
+      available: List.unmodifiable(_riderAvailable),
+      active: active,
     );
+  }
+
+  bool get hasMoreRiderJobs => _riderAvailableCursor != null;
+  Future<RiderJobs> loadMoreRiderJobs() async {
+    final cursor = _riderAvailableCursor;
+    if (cursor == null || _riderJobsLoadingMore)
+      return RiderJobs(available: _riderAvailable, active: const []);
+    _riderJobsLoadingMore = true;
+    try {
+      final raw = await _client.get(
+        '/v1/food/rider/jobs',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      ) as Map<String, dynamic>;
+      final items = ((raw['available'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseOrder)
+          .toList();
+      final ids = _riderAvailable.map((order) => order.id).toSet();
+      _riderAvailable.addAll(items.where((order) => !ids.contains(order.id)));
+      _riderAvailableCursor = raw['next'] as String?;
+      final active = ((raw['active'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(_parseOrder)
+          .toList();
+      _notify();
+      return RiderJobs(
+        available: List.unmodifiable(_riderAvailable),
+        active: active,
+      );
+    } finally {
+      _riderJobsLoadingMore = false;
+    }
   }
 
   @override
@@ -566,10 +881,7 @@ class ApiFoodRepository implements FoodRepository {
   }
 
   @override
-  Future<FoodOrder> riderComplete(
-    String orderId, {
-    required String otp,
-  }) async {
+  Future<FoodOrder> riderComplete(String orderId, {required String otp}) async {
     final raw = await _client.post(
       '/v1/food/rider/jobs/$orderId/complete',
       auth: true,
@@ -580,18 +892,81 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<FoodOpsBoard> getOpsBoard() async {
-    final raw = await _client.get('/v1/food/ops/board', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/food/ops/board',
+      auth: true,
+      query: {'limit': '24'},
+    ) as Map<String, dynamic>;
+    final orders = ((raw['orders'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseOrder)
+        .toList();
+    final merchants = ((raw['merchants'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseMerchant)
+        .toList();
+    final orderIds = orders.map((order) => order.id).toSet();
+    final oldOrders = List<FoodOrder>.of(_opsOrders);
+    _opsOrders
+      ..clear()
+      ..addAll(orders)
+      ..addAll(oldOrders.where((order) => !orderIds.contains(order.id)));
+    final merchantIds = merchants.map((merchant) => merchant.id).toSet();
+    final oldMerchants = List<FoodMerchant>.of(_opsMerchants);
+    _opsMerchants
+      ..clear()
+      ..addAll(merchants)
+      ..addAll(
+        oldMerchants.where((merchant) => !merchantIds.contains(merchant.id)),
+      );
+    if (!_opsBoardInitialized) {
+      _opsOrdersCursor = raw['nextOrders'] as String?;
+      _opsMerchantsCursor = raw['nextMerchants'] as String?;
+      _opsBoardInitialized = true;
+    }
     return FoodOpsBoard(
-      orders: ((raw['orders'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>()
-          .map(_parseOrder)
-          .toList(),
-      merchants: ((raw['merchants'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>()
-          .map(_parseMerchant)
-          .toList(),
+      orders: List.unmodifiable(_opsOrders),
+      merchants: List.unmodifiable(_opsMerchants),
     );
+  }
+
+  bool get hasMoreOpsOrders => _opsOrdersCursor != null;
+  bool get hasMoreOpsMerchants => _opsMerchantsCursor != null;
+
+  Future<void> loadMoreOpsOrders() async {
+    final cursor = _opsOrdersCursor;
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/food/ops/board',
+      auth: true,
+      query: {'limit': '24', 'ordersCursor': cursor},
+    );
+    final items = ((raw['orders'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseOrder)
+        .toList();
+    final ids = _opsOrders.map((order) => order.id).toSet();
+    _opsOrders.addAll(items.where((order) => !ids.contains(order.id)));
+    _opsOrdersCursor = raw['nextOrders'] as String?;
+    _notify();
+  }
+
+  Future<void> loadMoreOpsMerchants() async {
+    final cursor = _opsMerchantsCursor;
+    if (cursor == null) return;
+    final raw = await _client.get(
+      '/v1/food/ops/board',
+      auth: true,
+      query: {'limit': '24', 'merchantsCursor': cursor},
+    );
+    final items = ((raw['merchants'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map(_parseMerchant)
+        .toList();
+    final ids = _opsMerchants.map((merchant) => merchant.id).toSet();
+    _opsMerchants.addAll(items.where((merchant) => !ids.contains(merchant.id)));
+    _opsMerchantsCursor = raw['nextMerchants'] as String?;
+    _notify();
   }
 
   @override
@@ -799,16 +1174,15 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<void> removeMerchantRider(String riderUserId) async {
-    await _client.delete(
-      '/v1/food/merchant/riders/$riderUserId',
-      auth: true,
-    );
+    await _client.delete('/v1/food/merchant/riders/$riderUserId', auth: true);
   }
 
   @override
   Future<DeliveryOrg> getDeliveryOrg() async {
-    final raw = await _client.get('/v1/food/delivery/org', auth: true)
-        as Map<String, dynamic>;
+    final raw = await _client.get(
+      '/v1/food/delivery/org',
+      auth: true,
+    ) as Map<String, dynamic>;
     return DeliveryOrg(
       id: raw['id'] as String,
       name: raw['name'] as String,
@@ -847,16 +1221,15 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<void> removeDeliveryMember(String riderUserId) async {
-    await _client.delete(
-      '/v1/food/delivery/members/$riderUserId',
-      auth: true,
-    );
+    await _client.delete('/v1/food/delivery/members/$riderUserId', auth: true);
   }
 
   @override
   Future<List<FoodOrder>> getDeliveryActiveOrders() async {
-    final raw =
-        await _client.get('/v1/food/delivery/active-orders', auth: true);
+    final raw = await _client.get(
+      '/v1/food/delivery/active-orders',
+      auth: true,
+    );
     return ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseOrder)
@@ -865,8 +1238,10 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<List<FoodOrder>> getDeliveryReportableOrders() async {
-    final raw =
-        await _client.get('/v1/food/delivery/reportable-orders', auth: true);
+    final raw = await _client.get(
+      '/v1/food/delivery/reportable-orders',
+      auth: true,
+    );
     return ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseOrder)
@@ -1054,10 +1429,7 @@ class ApiFoodRepository implements FoodRepository {
         }
       }
     }
-    return FoodCart(
-      merchantId: j['merchantId'] as String?,
-      lines: lines,
-    );
+    return FoodCart(merchantId: j['merchantId'] as String?, lines: lines);
   }
 
   FoodOrder _parseOrder(Map<String, dynamic> j) {

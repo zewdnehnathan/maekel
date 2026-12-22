@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/market_models.dart';
+import '../services/api_market_repository.dart';
 
 export '../../../core/network/api_providers.dart' show marketRepositoryProvider;
 
@@ -27,8 +28,8 @@ final marketSubcitiesProvider = Provider<List<String>>((ref) {
 
 final marketFiltersProvider =
     NotifierProvider<MarketFiltersNotifier, MarketFilters>(
-  MarketFiltersNotifier.new,
-);
+      MarketFiltersNotifier.new,
+    );
 
 class MarketFiltersNotifier extends Notifier<MarketFilters> {
   @override
@@ -71,7 +72,11 @@ class MarketFiltersNotifier extends Notifier<MarketFilters> {
 final marketSearchProvider = Provider<List<MarketAd>>((ref) {
   ref.watch(marketChangeTickProvider);
   final filters = ref.watch(marketFiltersProvider);
-  return ref.watch(marketRepositoryProvider).searchAds(filters);
+  final repo = ref.watch(marketRepositoryProvider);
+  if (repo is ApiMarketRepository) {
+    repo.ensureSearchPage(filters);
+  }
+  return repo.searchAds(filters);
 });
 
 final marketAdProvider = Provider.family<MarketAd?, String>((ref, adId) {
@@ -122,8 +127,10 @@ final marketThreadsProvider = Provider<List<ChatThread>>((ref) {
   return ref.watch(marketRepositoryProvider).getThreadsForUser(userId);
 });
 
-final marketMessagesProvider =
-    Provider.family<List<ChatMessage>, String>((ref, threadId) {
+final marketMessagesProvider = Provider.family<List<ChatMessage>, String>((
+  ref,
+  threadId,
+) {
   final threads = ref.watch(marketThreadsProvider);
   if (!threads.any((thread) => thread.id == threadId)) return const [];
   return ref.watch(marketRepositoryProvider).getMessages(threadId);

@@ -787,13 +787,23 @@ export function registerPartnerRoutes(
 export async function listAvailableJobsForRider(
   pool: Pool,
   riderUserId: string,
-): Promise<Record<string, unknown>[]> {
+  limit = 24,
+  cursor?: { createdAt: string; id: string },
+): Promise<{ items: Record<string, unknown>[]; next: string | null }> {
+  const params: unknown[] = [riderUserId];
+  let after = '';
+  if (cursor) {
+    params.push(cursor.createdAt, cursor.id);
+    after = `AND (o.created_at, o.id) > ($2::timestamptz, $3)`;
+  }
+  params.push(limit + 1);
   const res = await pool.query(
     `SELECT o.*
      FROM orders o
      JOIN merchants m ON m.id = o.merchant_id
      WHERE o.status = 'ready'
        AND o.rider_id IS NULL
+       ${after}
        AND (
          (m.self_delivery = TRUE AND EXISTS (
            SELECT 1 FROM merchant_riders mr
@@ -802,10 +812,16 @@ export async function listAvailableJobsForRider(
          OR
          (m.self_delivery = FALSE)
        )
-     ORDER BY o.created_at ASC`,
-    [riderUserId],
+     ORDER BY o.created_at ASC, o.id ASC LIMIT $${params.length}`,
+    params,
   );
-  return res.rows as Record<string, unknown>[];
+  const hasMore = res.rows.length > limit;
+  const items = (hasMore ? res.rows.slice(0, limit) : res.rows) as Record<string, unknown>[];
+  const last = items.at(-1) as { created_at?: Date | string; id?: string } | undefined;
+  return {
+    items,
+    next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null,
+  };
 }
 
 export async function assertRiderCanClaim(

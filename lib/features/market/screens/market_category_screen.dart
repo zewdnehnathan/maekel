@@ -7,6 +7,7 @@ import '../components/ad_card.dart';
 import '../components/market_shell.dart';
 import '../models/market_models.dart';
 import '../providers/market_providers.dart';
+import '../services/api_market_repository.dart';
 import '../../../l10n/app_localizations.dart';
 
 class MarketCategoryScreen extends ConsumerStatefulWidget {
@@ -57,11 +58,21 @@ class _MarketCategoryScreenState extends ConsumerState<MarketCategoryScreen> {
         showBottomNav: false,
         child: ads.isEmpty
             ? Center(
-                child: Text(AppLocalizations.of(context)!.marketNoAdsInCategory),
+                child: Text(
+                  AppLocalizations.of(context)!.marketNoAdsInCategory,
+                ),
               )
             : GridView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: ads.length,
+                itemCount:
+                    ads.length +
+                    (ref.watch(marketRepositoryProvider)
+                                is ApiMarketRepository &&
+                            (ref.watch(
+                              marketRepositoryProvider,
+                            ) as ApiMarketRepository).hasMoreSearch
+                        ? 1
+                        : 0),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
@@ -69,6 +80,18 @@ class _MarketCategoryScreenState extends ConsumerState<MarketCategoryScreen> {
                   childAspectRatio: 0.68,
                 ),
                 itemBuilder: (context, index) {
+                  if (index == ads.length) {
+                    final api = ref.read(
+                      marketRepositoryProvider,
+                    ) as ApiMarketRepository;
+                    return Center(
+                      child: TextButton(
+                        onPressed: () =>
+                            api.loadMoreSearch(ref.read(marketFiltersProvider)),
+                        child: const Text('Load more'),
+                      ),
+                    );
+                  }
                   final ad = ads[index];
                   final userId = ref.read(marketUserIdProvider);
                   return AdCard(

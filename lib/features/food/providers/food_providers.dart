@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/food_models.dart';
+import '../services/api_food_repository.dart';
 
 export '../../../core/network/api_providers.dart' show foodRepositoryProvider;
 
@@ -25,16 +26,14 @@ final foodMerchantsProvider = Provider<List<FoodMerchant>>((ref) {
   final kind = ref.watch(foodKindFilterProvider);
   final query = ref.watch(foodQueryProvider);
   final pin = ref.watch(foodCoverageSubcityProvider);
-  var list =
-      ref.watch(foodRepositoryProvider).getMerchants(kind: kind, query: query);
-  if (pin != null && pin.isNotEmpty) {
-    list = list.where((m) => m.covers(pin)).toList();
+  final repo = ref.watch(foodRepositoryProvider);
+  if (repo is ApiFoodRepository) {
+    repo.ensureMerchantPage(kind, query, pin);
   }
-  return list;
+  return repo.getMerchants(kind: kind, query: query, subcity: pin);
 });
 
-final foodMerchantProvider =
-    Provider.family<FoodMerchant?, String>((ref, id) {
+final foodMerchantProvider = Provider.family<FoodMerchant?, String>((ref, id) {
   ref.watch(foodChangeTickProvider);
   return ref.watch(foodRepositoryProvider).getMerchant(id);
 });

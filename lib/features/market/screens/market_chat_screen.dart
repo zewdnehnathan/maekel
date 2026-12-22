@@ -49,12 +49,16 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
     super.dispose();
   }
 
-  Future<void> _reloadMessages({bool scrollToEnd = false}) async {
+  Future<void> _reloadMessages({
+    bool scrollToEnd = false,
+    bool older = false,
+  }) async {
     final repo = ref.read(marketRepositoryProvider);
     if (repo is! ApiMarketRepository) return;
     try {
       await repo.loadMessages(
         widget.threadId,
+        older: older,
         read:
             ModalRoute.of(context)?.isCurrent == true &&
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
@@ -69,7 +73,7 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
         .read(marketRepositoryProvider)
         .getMessages(widget.threadId)
         .length;
-    final shouldScroll = scrollToEnd || count > _lastMessageCount;
+    final shouldScroll = !older && (scrollToEnd || count > _lastMessageCount);
     _lastMessageCount = count;
     if (shouldScroll) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -174,9 +178,27 @@ class _MarketChatScreenState extends ConsumerState<MarketChatScreen> {
             child: ListView.builder(
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              itemCount: messages.length,
+              itemCount:
+                  messages.length +
+                  (repo is ApiMarketRepository &&
+                          repo.hasMoreMessages(widget.threadId)
+                      ? 1
+                      : 0),
               itemBuilder: (context, index) {
-                final msg = messages[index];
+                if (index == 0 &&
+                    repo is ApiMarketRepository &&
+                    repo.hasMoreMessages(widget.threadId)) {
+                  return Center(
+                    child: TextButton(
+                      onPressed: () => _reloadMessages(older: true),
+                      child: const Text('Load older messages'),
+                    ),
+                  );
+                }
+                final hasMore =
+                    repo is ApiMarketRepository &&
+                    repo.hasMoreMessages(widget.threadId);
+                final msg = messages[index - (hasMore ? 1 : 0)];
                 final isMine = msg.senderId == userId;
                 final isSystem = msg.senderId == 'system';
                 final align = isSystem

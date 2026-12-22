@@ -66,14 +66,25 @@ class _InboxState extends ConsumerState<MarketMessagesScreen> {
     return MarketShell(
       title: adId == null
           ? l10n.marketMessages
-          : repo.getAd(adId!)?.title ?? l10n.marketListingMessages,
+          : repo.getAd(adId)?.title ?? l10n.marketListingMessages,
       child: threads.isEmpty
           ? Center(child: Text(AppLocalizations.of(context)!.marketNoChats))
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: threads.length,
+              itemCount:
+                  threads.length +
+                  (repo is ApiMarketRepository && repo.hasMoreThreads ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
+                if (index == threads.length) {
+                  final api = repo as ApiMarketRepository;
+                  return Center(
+                    child: TextButton(
+                      onPressed: api.loadMoreThreads,
+                      child: const Text('Load more'),
+                    ),
+                  );
+                }
                 final thread = threads[index];
                 final ad = repo.getAd(thread.adId);
                 final otherId = userId == thread.sellerId

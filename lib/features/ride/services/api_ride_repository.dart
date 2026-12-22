@@ -41,6 +41,22 @@ class ApiRideRepository implements RideRepository {
   Map<String, String>? _historyCursor;
   bool _historyLoaded = false;
   bool _loadingHistory = false;
+  String? _driverHistoryCursor;
+  bool _driverHistoryLoading = false;
+  bool _driverHistoryInitialized = false;
+  final List<RideTrip> _driverHistory = [];
+  String? _opsDriversCursor;
+  String? _opsTripsCursor;
+  String? _opsReportsCursor;
+  bool _opsDriversInitialized = false;
+  bool _opsTripsInitialized = false;
+  bool _opsReportsInitialized = false;
+  bool _opsDriversLoading = false;
+  bool _opsTripsLoading = false;
+  bool _opsReportsLoading = false;
+  final List<RideDriver> _opsDrivers = [];
+  final List<RideTrip> _opsTrips = [];
+  final List<RideMisconductReport> _opsReports = [];
   bool get hasMoreHistory => _historyLoaded && _historyCursor != null;
 
   void dispose() {
@@ -67,6 +83,18 @@ class ApiRideRepository implements RideRepository {
     _loadingHistory = false;
     _drivers.clear();
     _trips.clear();
+    _driverHistoryCursor = null;
+    _driverHistoryInitialized = false;
+    _driverHistory.clear();
+    _opsDriversCursor = null;
+    _opsTripsCursor = null;
+    _opsReportsCursor = null;
+    _opsDriversInitialized = false;
+    _opsTripsInitialized = false;
+    _opsReportsInitialized = false;
+    _opsDrivers.clear();
+    _opsTrips.clear();
+    _opsReports.clear();
     _notify();
   }
 
@@ -138,11 +166,49 @@ class ApiRideRepository implements RideRepository {
     final raw = await _client.get(
       '/v1/ride/driver/history',
       auth: true,
+      query: {'limit': '30'},
     ) as Map<String, dynamic>;
-    return (raw['items'] as List)
+    final items = (raw['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseTrip)
         .toList();
+    final ids = items.map((trip) => trip.id).toSet();
+    final old = List<RideTrip>.of(_driverHistory);
+    _driverHistory
+      ..clear()
+      ..addAll(items)
+      ..addAll(old.where((trip) => !ids.contains(trip.id)));
+    if (!_driverHistoryInitialized) {
+      _driverHistoryCursor = raw['next'] as String?;
+      _driverHistoryInitialized = true;
+    }
+    return List.unmodifiable(_driverHistory);
+  }
+
+  bool get hasMoreDriverHistory => _driverHistoryCursor != null;
+  Future<List<RideTrip>> loadMoreDriverHistory() async {
+    final cursor = _driverHistoryCursor;
+    if (cursor == null || _driverHistoryLoading)
+      return List.unmodifiable(_driverHistory);
+    _driverHistoryLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/ride/driver/history',
+        auth: true,
+        query: {'limit': '30', 'cursor': cursor},
+      ) as Map<String, dynamic>;
+      final items = (raw['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseTrip)
+          .toList();
+      final ids = _driverHistory.map((trip) => trip.id).toSet();
+      _driverHistory.addAll(items.where((trip) => !ids.contains(trip.id)));
+      _driverHistoryCursor = raw['next'] as String?;
+      _notify();
+      return List.unmodifiable(_driverHistory);
+    } finally {
+      _driverHistoryLoading = false;
+    }
   }
 
   void leaveDriverMode() {
@@ -663,7 +729,11 @@ class ApiRideRepository implements RideRepository {
   }
 
   Future<List<RideDriver>> getOpsDrivers() async {
-    final raw = await _client.get('/v1/ride/ops/drivers', auth: true);
+    final raw = await _client.get(
+      '/v1/ride/ops/drivers',
+      auth: true,
+      query: {'limit': '24'},
+    );
     final items = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseDriver)
@@ -676,8 +746,45 @@ class ApiRideRepository implements RideRepository {
         _drivers.add(d);
       }
     }
+    final ids = items.map((driver) => driver.id).toSet();
+    final old = List<RideDriver>.of(_opsDrivers);
+    _opsDrivers
+      ..clear()
+      ..addAll(items)
+      ..addAll(old.where((driver) => !ids.contains(driver.id)));
+    if (!_opsDriversInitialized) {
+      _opsDriversCursor = raw['next'] as String?;
+      _opsDriversInitialized = true;
+    }
     _notify();
-    return items;
+    return List.unmodifiable(_opsDrivers);
+  }
+
+  bool get hasMoreOpsDrivers => _opsDriversCursor != null;
+  Future<List<RideDriver>> loadMoreOpsDrivers() async {
+    final cursor = _opsDriversCursor;
+    if (cursor == null || _opsDriversLoading)
+      return List.unmodifiable(_opsDrivers);
+    _opsDriversLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/ride/ops/drivers',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      );
+      final items = ((raw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseDriver)
+          .toList();
+      final ids = _opsDrivers.map((driver) => driver.id).toSet();
+      _opsDrivers.addAll(items.where((driver) => !ids.contains(driver.id)));
+      _opsDriversCursor = raw['next'] as String?;
+      _opsDriversInitialized = true;
+      _notify();
+      return List.unmodifiable(_opsDrivers);
+    } finally {
+      _opsDriversLoading = false;
+    }
   }
 
   Future<RideDriver> setDriverApproved({
@@ -715,7 +822,11 @@ class ApiRideRepository implements RideRepository {
   }
 
   Future<List<RideTrip>> getOpsActiveTrips() async {
-    final raw = await _client.get('/v1/ride/ops/trips/active', auth: true);
+    final raw = await _client.get(
+      '/v1/ride/ops/trips/active',
+      auth: true,
+      query: {'limit': '24'},
+    );
     final items = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseTrip)
@@ -723,8 +834,44 @@ class ApiRideRepository implements RideRepository {
     for (final t in items) {
       _upsertTrip(t, notify: false);
     }
+    final ids = items.map((trip) => trip.id).toSet();
+    final old = List<RideTrip>.of(_opsTrips);
+    _opsTrips
+      ..clear()
+      ..addAll(items)
+      ..addAll(old.where((trip) => !ids.contains(trip.id)));
+    if (!_opsTripsInitialized) {
+      _opsTripsCursor = raw['next'] as String?;
+      _opsTripsInitialized = true;
+    }
     _notify();
-    return items;
+    return List.unmodifiable(_opsTrips);
+  }
+
+  bool get hasMoreOpsTrips => _opsTripsCursor != null;
+  Future<List<RideTrip>> loadMoreOpsTrips() async {
+    final cursor = _opsTripsCursor;
+    if (cursor == null || _opsTripsLoading) return List.unmodifiable(_opsTrips);
+    _opsTripsLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/ride/ops/trips/active',
+        auth: true,
+        query: {'limit': '24', 'cursor': cursor},
+      );
+      final items = ((raw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseTrip)
+          .toList();
+      final ids = _opsTrips.map((trip) => trip.id).toSet();
+      _opsTrips.addAll(items.where((trip) => !ids.contains(trip.id)));
+      _opsTripsCursor = raw['next'] as String?;
+      _opsTripsInitialized = true;
+      _notify();
+      return List.unmodifiable(_opsTrips);
+    } finally {
+      _opsTripsLoading = false;
+    }
   }
 
   Future<RideTrip> opsCancelTrip(String tripId, {String? note}) async {
@@ -733,6 +880,7 @@ class ApiRideRepository implements RideRepository {
       auth: true,
       body: {if (note != null && note.isNotEmpty) 'note': note},
     ) as Map<String, dynamic>;
+    _opsTrips.removeWhere((trip) => trip.id == tripId);
     return _upsertTrip(_parseTrip(raw));
   }
 
@@ -765,21 +913,63 @@ class ApiRideRepository implements RideRepository {
         if (note != null && note.isNotEmpty) 'note': note,
       },
     ) as Map<String, dynamic>;
-    return _parseMisconduct(raw);
+    final report = _parseMisconduct(raw);
+    _opsReports.insert(0, report);
+    return report;
   }
 
   Future<List<RideMisconductReport>> getOpsMisconductReports({
     String status = 'pending',
   }) async {
+    final query = <String, String>{'status': status, 'limit': '24'};
     final raw = await _client.get(
       '/v1/ride/ops/misconduct-reports',
       auth: true,
-      query: {'status': status},
+      query: query,
     );
-    return ((raw as Map)['items'] as List)
+    final items = ((raw as Map)['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(_parseMisconduct)
         .toList();
+    if (status != 'pending') return items;
+    final ids = items.map((report) => report.id).toSet();
+    final old = List<RideMisconductReport>.of(_opsReports);
+    _opsReports
+      ..clear()
+      ..addAll(items)
+      ..addAll(old.where((report) => !ids.contains(report.id)));
+    if (!_opsReportsInitialized) {
+      _opsReportsCursor = raw['next'] as String?;
+      _opsReportsInitialized = true;
+    }
+    return List.unmodifiable(_opsReports);
+  }
+
+  bool get hasMoreOpsReports => _opsReportsCursor != null;
+  Future<List<RideMisconductReport>> loadMoreOpsReports() async {
+    final cursor = _opsReportsCursor;
+    if (cursor == null || _opsReportsLoading)
+      return List.unmodifiable(_opsReports);
+    _opsReportsLoading = true;
+    try {
+      final raw = await _client.get(
+        '/v1/ride/ops/misconduct-reports',
+        auth: true,
+        query: {'status': 'pending', 'limit': '24', 'cursor': cursor},
+      );
+      final items = ((raw as Map)['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(_parseMisconduct)
+          .toList();
+      final ids = _opsReports.map((report) => report.id).toSet();
+      _opsReports.addAll(items.where((report) => !ids.contains(report.id)));
+      _opsReportsCursor = raw['next'] as String?;
+      _opsReportsInitialized = true;
+      _notify();
+      return List.unmodifiable(_opsReports);
+    } finally {
+      _opsReportsLoading = false;
+    }
   }
 
   Future<RideMisconductReport> reviewMisconductReport(
@@ -797,7 +987,9 @@ class ApiRideRepository implements RideRepository {
         if (note != null) 'note': note,
       },
     ) as Map<String, dynamic>;
-    return _parseMisconduct(raw);
+    final report = _parseMisconduct(raw);
+    _opsReports.removeWhere((item) => item.id == id);
+    return report;
   }
 
   RideMisconductReport _parseMisconduct(Map<String, dynamic> j) {

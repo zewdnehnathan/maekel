@@ -12,6 +12,7 @@ import '../components/event_dialogs.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import '../services/api_events_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -74,6 +75,20 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
     }
   }
 
+  Future<void> _loadMore(String section) async {
+    final repo = ref.read(eventsRepositoryProvider);
+    if (repo is! ApiEventsRepository) return;
+    try {
+      final queue = await repo.loadMoreOpsQueue(section);
+      if (mounted) setState(() => _queue = queue);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
   Future<void> _setStatus(
     MaekelEvent event,
     EventStatus status, {
@@ -129,6 +144,7 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
   @override
   Widget build(BuildContext context) {
     final queue = _queue;
+    final api = ref.watch(eventsRepositoryProvider);
     final l10n = AppLocalizations.of(context)!;
 
     return EventsShell(
@@ -191,6 +207,13 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                       ),
                     ),
                   ),
+                if (api is ApiEventsRepository && api.hasMoreOpsReports)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _loadMore('reports'),
+                      child: const Text('Load more reports'),
+                    ),
+                  ),
                 const SizedBox(height: 24),
               ],
               Text(
@@ -220,6 +243,13 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                     },
                   ),
                 ),
+              if (api is ApiEventsRepository && api.hasMoreOpsPending)
+                Center(
+                  child: TextButton(
+                    onPressed: () => _loadMore('pending'),
+                    child: const Text('Load more pending events'),
+                  ),
+                ),
               const SizedBox(height: 24),
               Text(
                 AppLocalizations.of(context)!.eventsLive(queue.live.length),
@@ -243,6 +273,13 @@ class _EventsOpsScreenState extends ConsumerState<EventsOpsScreen> {
                   },
                 ),
               ),
+              if (api is ApiEventsRepository && api.hasMoreOpsLive)
+                Center(
+                  child: TextButton(
+                    onPressed: () => _loadMore('live'),
+                    child: const Text('Load more live events'),
+                  ),
+                ),
             ],
           ],
         ),

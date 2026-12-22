@@ -48,8 +48,7 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
       _loading = true;
       _loadError = null;
     });
-    final ad =
-        await ref.read(marketRepositoryProvider).fetchAd(widget.adId);
+    final ad = await ref.read(marketRepositoryProvider).fetchAd(widget.adId);
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -99,8 +98,8 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
           onPressed: userId == null
               ? null
               : () => ref
-                  .read(marketRepositoryProvider)
-                  .toggleFavorite(userId, ad.id),
+                    .read(marketRepositoryProvider)
+                    .toggleFavorite(userId, ad.id),
           icon: Icon(
             isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             color: isFavorite ? MaekelColors.coral : MaekelColors.signal,
@@ -153,10 +152,8 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
           const SizedBox(height: 16),
           Text(
             '${_format(ad.priceEtb)} ${AppConstants.currencyCode}',
-            style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                  color: MaekelColors.signal,
-                  fontSize: 32,
-                ),
+            style: Theme.of(context).textTheme.displayMedium
+                ?.copyWith(color: MaekelColors.signal, fontSize: 32),
           ),
           const SizedBox(height: 6),
           Text(ad.title, style: Theme.of(context).textTheme.headlineMedium),
@@ -249,9 +246,8 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
                         const SizedBox(height: 6),
                         Text(
                           l10n.marketSellerPhone(phoneOnListing),
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                color: MaekelColors.signal,
-                              ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: MaekelColors.signal),
                         ),
                       ],
                     ],
@@ -383,7 +379,9 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
         ],
       ),
     );
-    if (stars == null || !mounted || ref.read(marketUserIdProvider) != buyerId) {
+    if (stars == null ||
+        !mounted ||
+        ref.read(marketUserIdProvider) != buyerId) {
       return;
     }
 
@@ -437,9 +435,8 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -453,8 +450,7 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
     final ok = await showMarketSafetyGate(context);
     if (!ok || !context.mounted) return;
     try {
-      final phone =
-          await ref.read(marketRepositoryProvider).revealPhone(adId);
+      final phone = await ref.read(marketRepositoryProvider).revealPhone(adId);
       if (!mounted) return;
       setState(() => _revealedPhone = phone);
       if (call) {
@@ -462,15 +458,13 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
       }
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -510,14 +504,14 @@ class _MarketAdDetailScreenState extends ConsumerState<MarketAdDetailScreen> {
       },
     );
     if (ok == true && controller.text.trim().isNotEmpty) {
-      await ref.read(marketRepositoryProvider).reportAd(
-            adId: adId,
-            reporterId: userId,
-            reason: controller.text,
-          );
+      await ref
+          .read(marketRepositoryProvider)
+          .reportAd(adId: adId, reporterId: userId, reason: controller.text);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.marketReportSent)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.marketReportSent),
+          ),
         );
       }
     }

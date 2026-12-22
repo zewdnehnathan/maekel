@@ -14,6 +14,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../components/food_shell.dart';
 import '../models/food_models.dart';
 import '../providers/food_providers.dart';
+import '../services/api_food_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -104,15 +105,13 @@ class _FoodMerchantConsoleScreenState
       await _load();
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -158,8 +157,7 @@ class _FoodMerchantConsoleScreenState
               final bytes = await file.readAsBytes();
               setLocal(() {
                 pendingBytes = bytes;
-                pendingFilename =
-                    file.name.isEmpty ? 'dish.jpg' : file.name;
+                pendingFilename = file.name.isEmpty ? 'dish.jpg' : file.name;
                 pendingContentType = _guessContentType(file.name);
                 remotePhotoUrl = null;
               });
@@ -188,27 +186,25 @@ class _FoodMerchantConsoleScreenState
                                 width: double.infinity,
                               )
                             : remotePhotoUrl != null &&
-                                    remotePhotoUrl!.isNotEmpty
-                                ? Image.network(
-                                    remotePhotoUrl!,
-                                    fit: BoxFit.cover,
-                                    width: double.infinity,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      color: MaekelColors.panelLift,
-                                      alignment: Alignment.center,
-                                      child: const Icon(Icons.restaurant),
-                                    ),
-                                  )
-                                : Container(
-                                    color: MaekelColors.panelLift,
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      AppLocalizations.of(context)!.photos,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
-                                    ),
-                                  ),
+                                  remotePhotoUrl!.isNotEmpty
+                            ? Image.network(
+                                remotePhotoUrl!,
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                errorBuilder: (_, __, ___) => Container(
+                                  color: MaekelColors.panelLift,
+                                  alignment: Alignment.center,
+                                  child: const Icon(Icons.restaurant),
+                                ),
+                              )
+                            : Container(
+                                color: MaekelColors.panelLift,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  AppLocalizations.of(context)!.photos,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -216,12 +212,18 @@ class _FoodMerchantConsoleScreenState
                       children: [
                         TextButton.icon(
                           onPressed: () => pick(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library_outlined, size: 18),
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 18,
+                          ),
                           label: Text(AppLocalizations.of(context)!.gallery),
                         ),
                         TextButton.icon(
                           onPressed: () => pick(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                          ),
                           label: Text(AppLocalizations.of(context)!.camera),
                         ),
                       ],
@@ -231,7 +233,8 @@ class _FoodMerchantConsoleScreenState
                       controller: name,
                       style: const TextStyle(color: MaekelColors.ink),
                       decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.eventsFieldTitle,
+                        labelText: AppLocalizations.of(context)!
+                            .eventsFieldTitle,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -240,7 +243,8 @@ class _FoodMerchantConsoleScreenState
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: MaekelColors.ink),
                       decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.marketFieldPrice,
+                        labelText: AppLocalizations.of(context)!
+                            .marketFieldPrice,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -248,7 +252,8 @@ class _FoodMerchantConsoleScreenState
                       controller: desc,
                       style: const TextStyle(color: MaekelColors.ink),
                       decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.eventsFieldDescription,
+                        labelText: AppLocalizations.of(context)!
+                            .eventsFieldDescription,
                       ),
                       maxLines: 2,
                     ),
@@ -273,13 +278,15 @@ class _FoodMerchantConsoleScreenState
                           onPressed: () {
                             setLocal(() {
                               modIds.add('');
-                              modNameControllers
-                                  .add(TextEditingController());
-                              modPriceControllers
-                                  .add(TextEditingController(text: '0'));
+                              modNameControllers.add(TextEditingController());
+                              modPriceControllers.add(
+                                TextEditingController(text: '0'),
+                              );
                             });
                           },
-                          child: Text(AppLocalizations.of(context)!.foodAddOption),
+                          child: Text(
+                            AppLocalizations.of(context)!.foodAddOption,
+                          ),
                         ),
                       ],
                     ),
@@ -294,7 +301,8 @@ class _FoodMerchantConsoleScreenState
                                 controller: modNameControllers[i],
                                 style: const TextStyle(color: MaekelColors.ink),
                                 decoration: InputDecoration(
-                                  labelText: AppLocalizations.of(context)!.foodOptions,
+                                  labelText: AppLocalizations.of(context)!
+                                      .foodOptions,
                                   hintText: AppLocalizations.of(context)!
                                       .foodExtraCheeseHint,
                                 ),
@@ -307,7 +315,8 @@ class _FoodMerchantConsoleScreenState
                                 keyboardType: TextInputType.number,
                                 style: const TextStyle(color: MaekelColors.ink),
                                 decoration: InputDecoration(
-                                  labelText: AppLocalizations.of(context)!.currencyEtb,
+                                  labelText: AppLocalizations.of(context)!
+                                      .currencyEtb,
                                 ),
                               ),
                             ),
@@ -358,8 +367,7 @@ class _FoodMerchantConsoleScreenState
     for (var i = 0; i < modNameControllers.length; i++) {
       final modName = modNameControllers[i].text.trim();
       if (modName.isEmpty) continue;
-      final modPrice =
-          int.tryParse(modPriceControllers[i].text.trim()) ?? 0;
+      final modPrice = int.tryParse(modPriceControllers[i].text.trim()) ?? 0;
       modifiers.add(
         MenuModifier(
           id: i < modIds.length ? modIds[i] : '',
@@ -451,447 +459,446 @@ class _FoodMerchantConsoleScreenState
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: MaekelColors.danger),
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                if (_merchant == null) ...[
+                  Text(
+                    AppLocalizations.of(context)!.foodNoRestaurant
+                        .toUpperCase(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  GlassPanel(
+                    accent: MaekelColors.food,
                     child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: MaekelColors.danger),
+                      session?.isFoodOps == true
+                          ? AppLocalizations.of(context)!.foodOpsMenuExplain
+                          : AppLocalizations.of(context)!
+                                .foodMerchantAssignExplain,
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                  children: [
-                    if (_merchant == null) ...[
-                      Text(
-                        AppLocalizations.of(context)!.foodNoRestaurant.toUpperCase(),
-                        style: Theme.of(context).textTheme.labelLarge,
+                  if (session?.isFoodOps == true) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: MaekelColors.food,
+                        foregroundColor: MaekelColors.ink,
                       ),
-                      const SizedBox(height: 8),
-                      GlassPanel(
-                        accent: MaekelColors.food,
-                        child: Text(
-                          session?.isFoodOps == true
-                              ? AppLocalizations.of(context)!.foodOpsMenuExplain
-                              : AppLocalizations.of(context)!
-                                  .foodMerchantAssignExplain,
+                      onPressed: () => context.go(AppRoutes.foodOps),
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: Text(AppLocalizations.of(context)!.foodOpenOps),
+                    ),
+                  ],
+                ] else ...[
+                  GlassPanel(
+                    accent: MaekelColors.food,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _merchant!.name,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${localizedPlace(AppLocalizations.of(context)!, _merchant!.subcity)} · ${_merchant!.hoursLabel}',
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
-                      ),
-                      if (session?.isFoodOps == true) ...[
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: MaekelColors.food,
-                            foregroundColor: MaekelColors.ink,
+                        const SizedBox(height: 12),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            _merchant!.isOpen
+                                ? AppLocalizations.of(context)!.foodStoreOpen
+                                : AppLocalizations.of(context)!.foodStorePaused,
                           ),
-                          onPressed: () => context.go(AppRoutes.foodOps),
-                          icon: const Icon(Icons.admin_panel_settings_outlined),
-                          label: Text(AppLocalizations.of(context)!.foodOpenOps),
+                          value: _merchant!.isOpen,
+                          activeThumbColor: MaekelColors.food,
+                          onChanged: _busy
+                              ? null
+                              : (v) => _run(() async {
+                                  await ref
+                                      .read(foodRepositoryProvider)
+                                      .setMerchantOpen(v);
+                                }),
                         ),
-                      ],
-                    ] else ...[
-                      GlassPanel(
-                        accent: MaekelColors.food,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _merchant!.name,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${localizedPlace(AppLocalizations.of(context)!, _merchant!.subcity)} · ${_merchant!.hoursLabel}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 12),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                _merchant!.isOpen
-                                    ? AppLocalizations.of(context)!.foodStoreOpen
-                                    : AppLocalizations.of(context)!.foodStorePaused,
-                              ),
-                              value: _merchant!.isOpen,
-                              activeThumbColor: MaekelColors.food,
-                              onChanged: _busy
-                                  ? null
-                                  : (v) => _run(
-                                        () async {
-                                          await ref
-                                              .read(foodRepositoryProvider)
-                                              .setMerchantOpen(v);
-                                        },
-                                      ),
-                            ),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('Self-delivery'),
-                              subtitle: const Text(
-                                'Only your riders see ready orders for this restaurant',
-                              ),
-                              value: _merchant!.selfDelivery,
-                              activeThumbColor: MaekelColors.food,
-                              onChanged: _busy
-                                  ? null
-                                  : (v) => _run(
-                                        () async {
-                                          await ref
-                                              .read(foodRepositoryProvider)
-                                              .setSelfDelivery(v);
-                                        },
-                                      ),
-                            ),
-                            if (_merchant!.selfDelivery) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                'YOUR RIDERS',
-                                style: Theme.of(context).textTheme.labelLarge,
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _riderPhone,
-                                      keyboardType: TextInputType.phone,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Rider phone',
-                                        prefixText: '+251 ',
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  FilledButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _run(() async {
-                                              final local = _riderPhone.text
-                                                  .replaceAll(
-                                                    RegExp(r'\D'),
-                                                    '',
-                                                  );
-                                              if (local.length < 9) return;
-                                              await ref
-                                                  .read(foodRepositoryProvider)
-                                                  .addMerchantRider(local);
-                                              _riderPhone.clear();
-                                            }),
-                                    child: const Text('Add'),
-                                  ),
-                                ],
-                              ),
-                              for (final r in _riders)
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(r.phone),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _run(() async {
-                                              await ref
-                                                  .read(foodRepositoryProvider)
-                                                  .removeMerchantRider(
-                                                    r.riderUserId,
-                                                  );
-                                            }),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Self-delivery'),
+                          subtitle: const Text(
+                            'Only your riders see ready orders for this restaurant',
+                          ),
+                          value: _merchant!.selfDelivery,
+                          activeThumbColor: MaekelColors.food,
+                          onChanged: _busy
+                              ? null
+                              : (v) => _run(() async {
+                                  await ref
+                                      .read(foodRepositoryProvider)
+                                      .setSelfDelivery(v);
+                                }),
+                        ),
+                        if (_merchant!.selfDelivery) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'YOUR RIDERS',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _riderPhone,
+                                  keyboardType: TextInputType.phone,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Rider phone',
+                                    prefixText: '+251 ',
                                   ),
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        final local = _riderPhone.text
+                                            .replaceAll(RegExp(r'\D'), '');
+                                        if (local.length < 9) return;
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .addMerchantRider(local);
+                                        _riderPhone.clear();
+                                      }),
+                                child: const Text('Add'),
+                              ),
                             ],
-                          ],
+                          ),
+                          for (final r in _riders)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(r.phone),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .removeMerchantRider(r.riderUserId);
+                                      }),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${AppLocalizations.of(context)!.foodMenu.toUpperCase()} (${_menu.length})',
+                          style: Theme.of(context).textTheme.labelLarge,
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      Row(
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _editMenuItem(),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(AppLocalizations.of(context)!.foodAddDish),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_menu.isEmpty)
+                    GlassPanel(
+                      child: Text(AppLocalizations.of(context)!.foodNoDishes),
+                    ),
+                  for (final item in _menu) ...[
+                    const SizedBox(height: 10),
+                    GlassPanel(
+                      borderRadius: 16,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${AppLocalizations.of(context)!.foodMenu.toUpperCase()} (${_menu.length})',
-                              style: Theme.of(context).textTheme.labelLarge,
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.network(
+                                  item.photoUrl,
+                                  width: 64,
+                                  height: 64,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    width: 64,
+                                    height: 64,
+                                    color: MaekelColors.panelLift,
+                                    child: const Icon(Icons.restaurant),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.name,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    Text(
+                                      AppLocalizations.of(context)!
+                                          .foodPriceEtb(item.priceEtb),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(color: MaekelColors.food),
+                                    ),
+                                    if (item.modifiers.isNotEmpty)
+                                      Text(
+                                        AppLocalizations.of(context)!
+                                            .foodOptionsCount(
+                                              item.modifiers.length,
+                                            ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          TextButton.icon(
-                            onPressed: _busy ? null : () => _editMenuItem(),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: Text(AppLocalizations.of(context)!.foodAddDish),
+                          if (item.description.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              item.description,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                          const SizedBox(height: 4),
+                          Text(
+                            item.available
+                                ? AppLocalizations.of(context)!
+                                      .foodAvailableLabel
+                                : AppLocalizations.of(context)!.foodUnavailable,
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: item.available
+                                      ? MaekelColors.food
+                                      : MaekelColors.muted,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _editMenuItem(existing: item),
+                                child: Text(AppLocalizations.of(context)!.edit),
+                              ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .updateMenuItem(
+                                              item.id,
+                                              available: !item.available,
+                                            );
+                                      }),
+                                child: Text(
+                                  item.available
+                                      ? AppLocalizations.of(context)!
+                                            .foodMarkUnavailable
+                                      : AppLocalizations.of(context)!
+                                            .foodMarkAvailable,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .deleteMenuItem(item.id);
+                                      }),
+                                child: Text(
+                                  AppLocalizations.of(context)!.delete,
+                                  style: const TextStyle(
+                                    color: MaekelColors.danger,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      if (_menu.isEmpty)
-                        GlassPanel(
-                          child: Text(
-                            AppLocalizations.of(context)!.foodNoDishes,
-                          ),
-                        ),
-                      for (final item in _menu) ...[
-                        const SizedBox(height: 10),
-                        GlassPanel(
-                          borderRadius: 16,
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.network(
-                                      item.photoUrl,
-                                      width: 64,
-                                      height: 64,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        width: 64,
-                                        height: 64,
-                                        color: MaekelColors.panelLift,
-                                        child: const Icon(Icons.restaurant),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item.name,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
-                                        ),
-                                        Text(
-                                          AppLocalizations.of(context)!
-                                              .foodPriceEtb(item.priceEtb),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                color: MaekelColors.food,
-                                              ),
-                                        ),
-                                        if (item.modifiers.isNotEmpty)
-                                          Text(
-                                            AppLocalizations.of(context)!
-                                                .foodOptionsCount(
-                                              item.modifiers.length,
-                                            ),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (item.description.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  item.description,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                              const SizedBox(height: 4),
-                              Text(
-                                item.available
-                                    ? AppLocalizations.of(context)!.foodAvailableLabel
-                                    : AppLocalizations.of(context)!.foodUnavailable,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(
-                                      color: item.available
-                                          ? MaekelColors.food
-                                          : MaekelColors.muted,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _editMenuItem(existing: item),
-                                    child: Text(AppLocalizations.of(context)!.edit),
-                                  ),
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _run(
-                                              () async {
-                                                await ref
-                                                    .read(
-                                                      foodRepositoryProvider,
-                                                    )
-                                                    .updateMenuItem(
-                                                      item.id,
-                                                      available:
-                                                          !item.available,
-                                                    );
-                                              },
-                                            ),
-                                    child: Text(
-                                      item.available
-                                          ? AppLocalizations.of(context)!.foodMarkUnavailable
-                                          : AppLocalizations.of(context)!.foodMarkAvailable,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _run(
-                                              () async {
-                                                await ref
-                                                    .read(
-                                                      foodRepositoryProvider,
-                                                    )
-                                                    .deleteMenuItem(item.id);
-                                              },
-                                            ),
-                                    child: Text(
-                                      AppLocalizations.of(context)!.delete,
-                                      style: const TextStyle(
-                                        color: MaekelColors.danger,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 22),
-                      Text(
-                        AppLocalizations.of(context)!
-                            .foodOrderQueue(_orders.length)
-                            .toUpperCase(),
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      if (_orders.isEmpty)
-                        GlassPanel(
-                          child: Text(AppLocalizations.of(context)!.foodNoKitchenOrders),
-                        ),
-                      for (final order in _orders) ...[
-                        const SizedBox(height: 10),
-                        GlassPanel(
-                          borderRadius: 16,
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                '#${order.id.substring(0, 8)} · ${order.status.localized(AppLocalizations.of(context)!)}',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              Text(
-                                '${localizedPlace(AppLocalizations.of(context)!, order.address.subcity)} · ${AppLocalizations.of(context)!.foodPriceEtbCod(order.grandTotalEtb)}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              Text(
-                                order.lines
-                                    .map((l) => '${l.quantity}× ${l.item.name}')
-                                    .join(', '),
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  if (order.status == OrderStatus.placed)
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: MaekelColors.food,
-                                        foregroundColor: MaekelColors.ink,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                                () async {
-                                                  await ref
-                                                      .read(
-                                                        foodRepositoryProvider,
-                                                      )
-                                                      .merchantAccept(order.id);
-                                                },
-                                              ),
-                                      child: Text(AppLocalizations.of(context)!.accept),
-                                    ),
-                                  if (order.status == OrderStatus.placed ||
-                                      order.status == OrderStatus.confirmed)
-                                    TextButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                                () async {
-                                                  await ref
-                                                      .read(
-                                                        foodRepositoryProvider,
-                                                      )
-                                                      .merchantReject(order.id);
-                                                },
-                                              ),
-                                      child: Text(AppLocalizations.of(context)!.reject),
-                                    ),
-                                  if (order.status == OrderStatus.confirmed)
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: MaekelColors.food,
-                                        foregroundColor: MaekelColors.ink,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                                () async {
-                                                  await ref
-                                                      .read(
-                                                        foodRepositoryProvider,
-                                                      )
-                                                      .merchantPreparing(
-                                                        order.id,
-                                                      );
-                                                },
-                                              ),
-                                      child: Text(AppLocalizations.of(context)!.preparing),
-                                    ),
-                                  if (order.status == OrderStatus.preparing)
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: MaekelColors.food,
-                                        foregroundColor: MaekelColors.ink,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                                () async {
-                                                  await ref
-                                                      .read(
-                                                        foodRepositoryProvider,
-                                                      )
-                                                      .merchantReady(order.id);
-                                                },
-                                              ),
-                                      child: Text(AppLocalizations.of(context)!.ready),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ],
-                ),
+                  if (ref.read(foodRepositoryProvider)
+                      case final ApiFoodRepository api
+                      when api.hasMoreMerchantMenu)
+                    Center(
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _run(() async {
+                                await api.loadMoreMerchantMenu();
+                                _menu = api.getMenu(_merchant!.id);
+                              }),
+                        child: const Text('Load more dishes'),
+                      ),
+                    ),
+                  const SizedBox(height: 22),
+                  Text(
+                    AppLocalizations.of(context)!
+                        .foodOrderQueue(_orders.length)
+                        .toUpperCase(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  if (_orders.isEmpty)
+                    GlassPanel(
+                      child: Text(
+                        AppLocalizations.of(context)!.foodNoKitchenOrders,
+                      ),
+                    ),
+                  for (final order in _orders) ...[
+                    const SizedBox(height: 10),
+                    GlassPanel(
+                      borderRadius: 16,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '#${order.id.substring(0, 8)} · ${order.status.localized(AppLocalizations.of(context)!)}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            '${localizedPlace(AppLocalizations.of(context)!, order.address.subcity)} · ${AppLocalizations.of(context)!.foodPriceEtbCod(order.grandTotalEtb)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          Text(
+                            order.lines
+                                .map((l) => '${l.quantity}× ${l.item.name}')
+                                .join(', '),
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (order.status == OrderStatus.placed)
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: MaekelColors.food,
+                                    foregroundColor: MaekelColors.ink,
+                                  ),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          await ref
+                                              .read(foodRepositoryProvider)
+                                              .merchantAccept(order.id);
+                                        }),
+                                  child: Text(
+                                    AppLocalizations.of(context)!.accept,
+                                  ),
+                                ),
+                              if (order.status == OrderStatus.placed ||
+                                  order.status == OrderStatus.confirmed)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          await ref
+                                              .read(foodRepositoryProvider)
+                                              .merchantReject(order.id);
+                                        }),
+                                  child: Text(
+                                    AppLocalizations.of(context)!.reject,
+                                  ),
+                                ),
+                              if (order.status == OrderStatus.confirmed)
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: MaekelColors.food,
+                                    foregroundColor: MaekelColors.ink,
+                                  ),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          await ref
+                                              .read(foodRepositoryProvider)
+                                              .merchantPreparing(order.id);
+                                        }),
+                                  child: Text(
+                                    AppLocalizations.of(context)!.preparing,
+                                  ),
+                                ),
+                              if (order.status == OrderStatus.preparing)
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: MaekelColors.food,
+                                    foregroundColor: MaekelColors.ink,
+                                  ),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          await ref
+                                              .read(foodRepositoryProvider)
+                                              .merchantReady(order.id);
+                                        }),
+                                  child: Text(
+                                    AppLocalizations.of(context)!.ready,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (ref.read(foodRepositoryProvider)
+                      case final ApiFoodRepository api
+                      when api.hasMoreMerchantOrders)
+                    Center(
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _run(() async {
+                                await api.loadMoreMerchantOrders();
+                                _orders = await api.getMerchantOrders();
+                              }),
+                        child: const Text('Load more orders'),
+                      ),
+                    ),
+                ],
+              ],
+            ),
     );
   }
 }

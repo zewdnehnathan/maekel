@@ -14,6 +14,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import '../services/api_events_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -211,6 +212,14 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
                     event: e,
                     onTap: () => context.push('${AppRoutes.events}/${e.id}'),
                   ),
+                ),
+              ),
+            if (ref.watch(eventsRepositoryProvider)
+                case final ApiEventsRepository api when api.hasMoreCatalog)
+              Center(
+                child: TextButton(
+                  onPressed: api.loadMoreCatalog,
+                  child: const Text('Load more'),
                 ),
               ),
           ],

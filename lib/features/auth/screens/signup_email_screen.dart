@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/theme.dart';
 import '../../../core/locale/auth_l10n.dart';
 import '../../../core/widgets/futuristic_backdrop.dart';
 import '../../../core/widgets/glass_panel.dart';

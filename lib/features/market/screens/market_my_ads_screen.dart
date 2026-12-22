@@ -10,6 +10,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../components/market_shell.dart';
 import '../models/market_models.dart';
 import '../providers/market_providers.dart';
+import '../services/api_market_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -44,17 +45,15 @@ class _MarketMyAdsScreenState extends ConsumerState<MarketMyAdsScreen> {
   }
 
   Future<void> _togglePhone(bool value) async {
-    final seller = await ref.read(marketRepositoryProvider).updateMySeller(
-          showPhone: value,
-        );
+    final seller = await ref
+        .read(marketRepositoryProvider)
+        .updateMySeller(showPhone: value);
     if (!mounted) return;
     setState(() => _seller = seller);
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          value ? l10n.marketPhoneVisible : l10n.marketPhoneHidden,
-        ),
+        content: Text(value ? l10n.marketPhoneVisible : l10n.marketPhoneHidden),
       ),
     );
   }
@@ -185,17 +184,19 @@ class _MarketMyAdsScreenState extends ConsumerState<MarketMyAdsScreen> {
                           ),
                         ),
                         Text(
-                          ad.status.localized(AppLocalizations.of(context)!).toUpperCase(),
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    fontSize: 10,
-                                    color: switch (ad.status) {
-                                      AdStatus.approved => MaekelColors.signal,
-                                      AdStatus.pending => MaekelColors.amber,
-                                      AdStatus.rejected => MaekelColors.danger,
-                                      AdStatus.sold => MaekelColors.muted,
-                                    },
-                                  ),
+                          ad.status
+                              .localized(AppLocalizations.of(context)!)
+                              .toUpperCase(),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                fontSize: 10,
+                                color: switch (ad.status) {
+                                  AdStatus.approved => MaekelColors.signal,
+                                  AdStatus.pending => MaekelColors.amber,
+                                  AdStatus.rejected => MaekelColors.danger,
+                                  AdStatus.sold => MaekelColors.muted,
+                                },
+                              ),
                         ),
                       ],
                     ),
@@ -219,8 +220,9 @@ class _MarketMyAdsScreenState extends ConsumerState<MarketMyAdsScreen> {
                         if (ad.status == AdStatus.approved ||
                             ad.status == AdStatus.sold)
                           TextButton(
-                            onPressed: () => context
-                                .push('${AppRoutes.market}/ads/${ad.id}'),
+                            onPressed: () => context.push(
+                              '${AppRoutes.market}/ads/${ad.id}',
+                            ),
                             child: Text(AppLocalizations.of(context)!.open),
                           ),
                         if (ad.status != AdStatus.sold)
@@ -235,12 +237,11 @@ class _MarketMyAdsScreenState extends ConsumerState<MarketMyAdsScreen> {
                             onPressed: () {
                               ref
                                   .read(marketRepositoryProvider)
-                                  .updateAdStatus(
-                                    ad.id,
-                                    status: AdStatus.sold,
-                                  );
+                                  .updateAdStatus(ad.id, status: AdStatus.sold);
                             },
-                            child: Text(AppLocalizations.of(context)!.marketMarkSold),
+                            child: Text(
+                              AppLocalizations.of(context)!.marketMarkSold,
+                            ),
                           ),
                         TextButton(
                           onPressed: () {
@@ -258,6 +259,14 @@ class _MarketMyAdsScreenState extends ConsumerState<MarketMyAdsScreen> {
               ),
               const SizedBox(height: 10),
             ],
+          if (ref.watch(marketRepositoryProvider)
+              case final ApiMarketRepository api when api.hasMoreMyAds)
+            Center(
+              child: TextButton(
+                onPressed: api.loadMoreMyAds,
+                child: const Text('Load more'),
+              ),
+            ),
         ],
       ),
     );

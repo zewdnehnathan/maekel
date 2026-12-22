@@ -8,6 +8,7 @@ import '../components/ad_card.dart';
 import '../components/market_shell.dart';
 import '../models/market_models.dart';
 import '../providers/market_providers.dart';
+import '../services/api_market_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -69,7 +70,10 @@ class MarketScreen extends ConsumerWidget {
             style: const TextStyle(color: MaekelColors.ink),
             decoration: InputDecoration(
               hintText: AppLocalizations.of(context)!.marketSearchHint,
-              prefixIcon: Icon(Icons.search_rounded, color: MaekelColors.signal),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: MaekelColors.signal,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -89,7 +93,8 @@ class MarketScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 _FilterChip(
-                  label: filters.condition?.localized(
+                  label:
+                      filters.condition?.localized(
                         AppLocalizations.of(context)!,
                       ) ??
                       AppLocalizations.of(context)!.marketCondition,
@@ -99,20 +104,25 @@ class MarketScreen extends ConsumerWidget {
                 const SizedBox(width: 8),
                 _FilterChip(
                   label: _priceLabel(context, filters),
-                  selected: filters.minPrice != null || filters.maxPrice != null,
+                  selected:
+                      filters.minPrice != null || filters.maxPrice != null,
                   onTap: () => _pickPrice(context, ref),
                 ),
                 const SizedBox(width: 8),
                 _FilterChip(
                   label: switch (filters.sort) {
-                    AdSort.topRated =>
-                      AppLocalizations.of(context)!.marketSortTopRated,
-                    AdSort.newest =>
-                      AppLocalizations.of(context)!.marketSortNewest,
-                    AdSort.priceLow =>
-                      AppLocalizations.of(context)!.marketSortPriceUpChip,
-                    AdSort.priceHigh =>
-                      AppLocalizations.of(context)!.marketSortPriceDownChip,
+                    AdSort.topRated => AppLocalizations.of(
+                      context,
+                    )!.marketSortTopRated,
+                    AdSort.newest => AppLocalizations.of(
+                      context,
+                    )!.marketSortNewest,
+                    AdSort.priceLow => AppLocalizations.of(
+                      context,
+                    )!.marketSortPriceUpChip,
+                    AdSort.priceHigh => AppLocalizations.of(
+                      context,
+                    )!.marketSortPriceDownChip,
                   },
                   selected: true,
                   onTap: () => _pickSort(context, ref),
@@ -151,7 +161,9 @@ class MarketScreen extends ConsumerWidget {
                   final allSelected = filters.categoryId == null;
                   return InkWell(
                     onTap: () {
-                      ref.read(marketFiltersProvider.notifier).setCategory(null);
+                      ref
+                          .read(marketFiltersProvider.notifier)
+                          .setCategory(null);
                     },
                     borderRadius: BorderRadius.circular(16),
                     child: Ink(
@@ -171,7 +183,10 @@ class MarketScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.apps_rounded, color: MaekelColors.amber),
+                          const Icon(
+                            Icons.apps_rounded,
+                            color: MaekelColors.amber,
+                          ),
                           const Spacer(),
                           Text(
                             AppLocalizations.of(context)!.marketAllCategories,
@@ -215,7 +230,8 @@ class MarketScreen extends ConsumerWidget {
                           c.localized(AppLocalizations.of(context)!),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
                                 color: MaekelColors.ink,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -273,13 +289,20 @@ class MarketScreen extends ConsumerWidget {
                   onFavoriteTap: userId == null
                       ? null
                       : () {
-                          ref.read(marketRepositoryProvider).toggleFavorite(
-                                userId,
-                                ad.id,
-                              );
+                          ref
+                              .read(marketRepositoryProvider)
+                              .toggleFavorite(userId, ad.id);
                         },
                 );
               },
+            ),
+          if (ref.watch(marketRepositoryProvider)
+              case final ApiMarketRepository api when api.hasMoreSearch)
+            Center(
+              child: TextButton(
+                onPressed: () => api.loadMoreSearch(filters),
+                child: const Text('Load more'),
+              ),
             ),
         ],
       ),
@@ -308,9 +331,7 @@ class MarketScreen extends ConsumerWidget {
               ),
               ...subcities.map(
                 (s) => ListTile(
-                  title: Text(
-                    localizedPlace(AppLocalizations.of(context)!, s),
-                  ),
+                  title: Text(localizedPlace(AppLocalizations.of(context)!, s)),
                   trailing: current == s
                       ? const Icon(Icons.check, color: MaekelColors.signal)
                       : null,
@@ -323,9 +344,9 @@ class MarketScreen extends ConsumerWidget {
       },
     );
     if (picked == null) return;
-    ref.read(marketFiltersProvider.notifier).setSubcity(
-          picked.isEmpty ? null : picked,
-        );
+    ref
+        .read(marketFiltersProvider.notifier)
+        .setSubcity(picked.isEmpty ? null : picked);
   }
 
   String _priceLabel(BuildContext context, MarketFilters filters) {
@@ -420,10 +441,9 @@ class MarketScreen extends ConsumerWidget {
                             );
                             return;
                           }
-                          ref.read(marketFiltersProvider.notifier).setPriceRange(
-                                min: min,
-                                max: max,
-                              );
+                          ref
+                              .read(marketFiltersProvider.notifier)
+                              .setPriceRange(min: min, max: max);
                           Navigator.pop(context, true);
                         },
                         child: Text(AppLocalizations.of(context)!.apply),
@@ -486,14 +506,18 @@ class MarketScreen extends ConsumerWidget {
               for (final s in AdSort.values)
                 ListTile(
                   title: Text(switch (s) {
-                    AdSort.topRated =>
-                      AppLocalizations.of(context)!.marketSortTopRated,
-                    AdSort.newest =>
-                      AppLocalizations.of(context)!.marketSortNewest,
-                    AdSort.priceLow =>
-                      AppLocalizations.of(context)!.marketSortPriceLow,
-                    AdSort.priceHigh =>
-                      AppLocalizations.of(context)!.marketSortPriceHigh,
+                    AdSort.topRated => AppLocalizations.of(
+                      context,
+                    )!.marketSortTopRated,
+                    AdSort.newest => AppLocalizations.of(
+                      context,
+                    )!.marketSortNewest,
+                    AdSort.priceLow => AppLocalizations.of(
+                      context,
+                    )!.marketSortPriceLow,
+                    AdSort.priceHigh => AppLocalizations.of(
+                      context,
+                    )!.marketSortPriceHigh,
                   }),
                   trailing: current == s
                       ? const Icon(Icons.check, color: MaekelColors.signal)
@@ -543,9 +567,9 @@ class _FilterChip extends StatelessWidget {
         child: Text(
           label,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: selected ? MaekelColors.signal : MaekelColors.ink,
-                fontWeight: FontWeight.w600,
-              ),
+            color: selected ? MaekelColors.signal : MaekelColors.ink,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

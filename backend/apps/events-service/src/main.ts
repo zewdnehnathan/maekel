@@ -313,6 +313,8 @@ async function boot() {
         subcity: z.string().optional(),
         from: z.string().optional(),
         to: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(24),
+        cursor: z.string().optional(),
       })
       .parse(req.query ?? {});
 
@@ -344,6 +346,16 @@ async function boot() {
       params.push(q.to);
       clauses.push(`e.starts_at <= $${params.length}::timestamptz`);
     }
+    if (q.cursor) {
+      let cursor: { createdAt?: string; id?: string };
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid event cursor', 400, 'validation_error'); }
+      if (!cursor.createdAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success)
+        throw new AppError('Invalid event cursor', 400, 'validation_error');
+      params.push(cursor.createdAt, cursor.id);
+      clauses.push(`(e.created_at, e.id) < ($${params.length - 1}::timestamptz, $${params.length})`);
+    }
+    params.push(q.limit + 1);
 
     const res = await pool.query(
       `SELECT e.*, o.display_name AS organizer_name, o.phone_e164 AS organizer_phone,
@@ -358,10 +370,16 @@ async function boot() {
        WHERE ${clauses.join(' AND ')}
          AND o.suspended_at IS NULL
        ORDER BY e.created_at DESC, e.id DESC
-       LIMIT 200`,
+         LIMIT $${params.length}`,
       params,
     );
-    return { items: res.rows.map((r) => mapEvent(r)) };
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    return {
+      items: rows.map((r) => mapEvent(r)),
+      next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null,
+    };
   });
 
   app.get('/v1/events/events/:id', async (req) => {
@@ -639,6 +657,13 @@ async function boot() {
 
   app.get('/v1/events/my-events', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid event cursor', 400, 'validation_error'); }
+      if (!cursor?.createdAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid event cursor', 400, 'validation_error');
+    }
     const organizer = await ensureOrganizer(user.sub, user.phone);
     const warning = await pool.query(
       `SELECT r.resolution_note FROM host_reports r JOIN events e ON e.id = r.event_id
@@ -646,6 +671,13 @@ async function boot() {
        ORDER BY r.resolved_at DESC LIMIT 1`,
       [user.sub],
     );
+    const params: unknown[] = [user.sub];
+    let after = '';
+    if (cursor) {
+      params.push(cursor.createdAt, cursor.id);
+      after = `AND (e.created_at, e.id) < ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT e.*, o.display_name AS organizer_name, o.phone_e164 AS organizer_phone,
               c.name AS category_name,
@@ -656,12 +688,16 @@ async function boot() {
        FROM events e
        JOIN organizers o ON o.id = e.organizer_id
        JOIN categories c ON c.id = e.category_id
-       WHERE e.organizer_id = $1
-       ORDER BY e.created_at DESC, e.id DESC`,
-      [user.sub],
+       WHERE e.organizer_id = $1 ${after}
+       ORDER BY e.created_at DESC, e.id DESC LIMIT $${params.length}`,
+      params,
     );
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
     return {
-      items: res.rows.map((r) => mapEvent(r, { includeCheckInCode: true, includeLicence: true })),
+      items: rows.map((r) => mapEvent(r, { includeCheckInCode: true, includeLicence: true })),
+      next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null,
       warning: warning.rows[0]?.resolution_note ?? null,
       suspended: !!organizer.suspended_at,
     };
@@ -669,17 +705,34 @@ async function boot() {
 
   app.get('/v1/events/my-tickets', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { startsAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid ticket cursor', 400, 'validation_error'); }
+      if (!cursor?.startsAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.startsAt).success) throw new AppError('Invalid ticket cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [user.sub];
+    let after = '';
+    if (cursor) {
+      params.push(cursor.startsAt, cursor.id);
+      after = `AND (e.starts_at, t.id) > ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT t.*, (SELECT count(*)::int FROM reservation_messages m WHERE m.ticket_id=t.id AND m.sender_id<>t.user_id AND m.read_at IS NULL) AS unread, e.title, e.venue_name, e.subcity, e.starts_at, e.status AS event_status,
               e.price_etb, e.payment_mode, e.check_in_code AS event_check_in_code
        FROM tickets t
        JOIN events e ON e.id = t.event_id
-       WHERE t.user_id = $1 AND t.status <> 'cancelled'
-       ORDER BY e.starts_at ASC`,
-      [user.sub],
+       WHERE t.user_id = $1 AND t.status <> 'cancelled' ${after}
+       ORDER BY e.starts_at ASC, t.id ASC LIMIT $${params.length}`,
+      params,
     );
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
     return {
-      items: res.rows.map((r) => ({
+      items: rows.map((r) => ({
         id: r.id,
         eventId: r.event_id,
         userId: r.user_id,
@@ -699,6 +752,7 @@ async function boot() {
         priceEtb: r.price_etb,
         paymentMode: r.payment_mode,
       })),
+      next: hasMore && last ? Buffer.from(JSON.stringify({ startsAt: last.starts_at, id: last.id })).toString('base64url') : null,
     };
   });
 
@@ -773,14 +827,31 @@ async function boot() {
     if (event.organizer_id !== user.sub && !isOps) {
       throw new AppError('Forbidden', 403, 'forbidden');
     }
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid attendee cursor', 400, 'validation_error'); }
+      if (!cursor?.createdAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid attendee cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [id];
+    let after = '';
+    if (cursor) {
+      params.push(cursor.createdAt, cursor.id);
+      after = `AND (created_at, id) > ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT t.*, (SELECT count(*)::int FROM reservation_messages m WHERE m.ticket_id=t.id AND m.sender_id=t.user_id AND m.read_at IS NULL) AS unread FROM tickets t
-       WHERE event_id = $1 AND status <> 'cancelled'
-       ORDER BY created_at ASC`,
-      [id],
+       WHERE event_id = $1 AND status <> 'cancelled' ${after}
+       ORDER BY created_at ASC, id ASC LIMIT $${params.length}`,
+      params,
     );
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
     return {
-      items: res.rows.map((r) => ({
+      items: rows.map((r) => ({
         id: r.id,
         eventId: r.event_id,
         userId: r.user_id,
@@ -799,6 +870,7 @@ async function boot() {
       checkInCode: event.check_in_code,
       ticketsSold: await ticketsSold(id),
       capacity: event.capacity,
+      next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null,
     };
   });
 
@@ -833,8 +905,23 @@ async function boot() {
 
   app.get('/v1/events/reservations/chats', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { activityAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid chat cursor', 400, 'validation_error'); }
+      if (!cursor?.activityAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.activityAt).success) throw new AppError('Invalid chat cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [user.sub];
+    let after = '';
+    const activity = `COALESCE((SELECT max(created_at) FROM reservation_messages m WHERE m.ticket_id=t.id), t.created_at)`;
+    if (cursor) {
+      params.push(cursor.activityAt, cursor.id);
+      after = `AND (${activity}, t.id) < ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
     const result = await pool.query(
-      `SELECT t.id AS ticket_id, t.event_id, e.title AS event_title,
+      `SELECT t.id AS ticket_id, t.event_id, e.title AS event_title, ${activity} AS activity_at,
          CASE WHEN e.organizer_id = $1
            THEN 'Attendee ' || LEFT(t.user_id::text, 8)
            ELSE COALESCE(NULLIF(o.display_name, ''), 'Event host')
@@ -844,12 +931,15 @@ async function boot() {
           WHERE m.ticket_id=t.id AND m.sender_id<>$1 AND m.read_at IS NULL) AS unread
        FROM tickets t JOIN events e ON e.id=t.event_id
        JOIN organizers o ON o.id=e.organizer_id
-       WHERE t.status <> 'cancelled' AND (t.user_id=$1 OR e.organizer_id=$1)
-       ORDER BY (SELECT max(created_at) FROM reservation_messages m WHERE m.ticket_id=t.id) DESC NULLS LAST, t.created_at DESC`,
-      [user.sub],
+       WHERE t.status <> 'cancelled' AND (t.user_id=$1 OR e.organizer_id=$1) ${after}
+       ORDER BY activity_at DESC, t.id DESC LIMIT $${params.length}`,
+      params,
     );
+    const hasMore = result.rows.length > q.limit;
+    const rows = hasMore ? result.rows.slice(0, q.limit) : result.rows;
+    const last = rows.at(-1);
     return {
-      items: result.rows.map((row) => ({
+      items: rows.map((row) => ({
         ticketId: row.ticket_id,
         eventId: row.event_id,
         eventTitle: row.event_title,
@@ -857,6 +947,7 @@ async function boot() {
         isHost: row.is_host,
         unread: row.unread,
       })),
+      next: hasMore && last ? Buffer.from(JSON.stringify({ activityAt: last.activity_at, id: last.ticket_id })).toString('base64url') : null,
     };
   });
 
@@ -864,15 +955,35 @@ async function boot() {
     const user = requireAuth(req);
     const { ticketId } = z.object({ ticketId: z.string().uuid() }).parse(req.params);
     await requireReservationParticipant(ticketId, user.sub);
-    const result = await pool.query(
-      `SELECT * FROM reservation_messages WHERE ticket_id = $1 ORDER BY created_at, id`,
-      [ticketId],
-    );
-    if ((req.query as {read?: string}).read === 'true' && result.rows.length) {
-      await pool.query(`UPDATE reservation_messages SET read_at=NOW() WHERE ticket_id=$1 AND sender_id<>$2 AND read_at IS NULL AND id=ANY($3::uuid[])`,
-        [ticketId,user.sub,result.rows.map(m => m.id)]);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().optional(), read: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid message cursor', 400, 'validation_error'); }
+      if (!cursor?.createdAt || !cursor.id || !z.uuid().safeParse(cursor.id).success || !z.iso.datetime({ offset: true }).safeParse(cursor.createdAt).success) throw new AppError('Invalid message cursor', 400, 'validation_error');
     }
-    return { items: result.rows.map(row => ({ ...mapReservationMessage(row), mine: row.sender_id === user.sub })) };
+    const params: unknown[] = [ticketId];
+    let before = '';
+    if (cursor) {
+      params.push(cursor.createdAt, cursor.id);
+      before = `AND (created_at, id) < ($2::timestamptz, $3)`;
+    }
+    params.push(q.limit + 1);
+    const result = await pool.query(
+      `SELECT * FROM reservation_messages WHERE ticket_id = $1 ${before} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params,
+    );
+    const hasMore = result.rows.length > q.limit;
+    const rows = hasMore ? result.rows.slice(0, q.limit) : result.rows;
+    const oldest = rows.at(-1);
+    if (q.read === 'true' && rows.length) {
+      await pool.query(`UPDATE reservation_messages SET read_at=NOW() WHERE ticket_id=$1 AND sender_id<>$2 AND read_at IS NULL AND id=ANY($3::uuid[])`,
+        [ticketId,user.sub,rows.map(m => m.id)]);
+    }
+    return {
+      items: [...rows].reverse().map(row => ({ ...mapReservationMessage(row), mine: row.sender_id === user.sub })),
+      next: hasMore && oldest ? Buffer.from(JSON.stringify({ createdAt: oldest.created_at, id: oldest.id })).toString('base64url') : null,
+    };
   });
 
   app.post('/v1/events/reservations/:ticketId/messages', async (req) => {
@@ -1054,6 +1165,22 @@ async function boot() {
   app.get('/v1/events/ops/queue', async (req) => {
     const user = requireAuth(req);
     requireRole(user, [...opsStaff]);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), pendingCursor: z.string().optional(), liveCursor: z.string().optional(), reportsCursor: z.string().optional() }).parse(req.query ?? {});
+    const decode = (raw?: string): { createdAt: string; id: string } | undefined => {
+      if (!raw) return undefined;
+      try { const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')); if (!value.createdAt || !z.uuid().safeParse(value.id).success) throw new Error(); return value; }
+      catch { throw new AppError('Invalid ops cursor', 400, 'validation_error'); }
+    };
+    const pendingCursor = decode(q.pendingCursor); const liveCursor = decode(q.liveCursor); const reportsCursor = decode(q.reportsCursor);
+    const pendingParams: unknown[] = []; let pendingAfter = '';
+    if (pendingCursor) { pendingParams.push(pendingCursor.createdAt, pendingCursor.id); pendingAfter = `AND (e.created_at, e.id) > ($1::timestamptz, $2)`; }
+    pendingParams.push(q.limit + 1);
+    const liveParams: unknown[] = []; let liveAfter = '';
+    if (liveCursor) { liveParams.push(liveCursor.createdAt, liveCursor.id); liveAfter = `AND (e.starts_at, e.id) > ($1::timestamptz, $2)`; }
+    liveParams.push(q.limit + 1);
+    const reportParams: unknown[] = []; let reportAfter = '';
+    if (reportsCursor) { reportParams.push(reportsCursor.createdAt, reportsCursor.id); reportAfter = `AND (r.created_at, r.id) > ($1::timestamptz, $2)`; }
+    reportParams.push(q.limit + 1);
     const pending = await pool.query(
       `SELECT e.*, o.display_name AS organizer_name, o.phone_e164 AS organizer_phone,
               c.name AS category_name,
@@ -1064,8 +1191,9 @@ async function boot() {
        FROM events e
        JOIN organizers o ON o.id = e.organizer_id
        JOIN categories c ON c.id = e.category_id
-       WHERE e.status = 'pending'
-       ORDER BY e.created_at ASC`,
+       WHERE e.status = 'pending' ${pendingAfter}
+       ORDER BY e.created_at ASC, e.id ASC LIMIT $${pendingParams.length}`,
+      pendingParams,
     );
     const live = await pool.query(
       `SELECT e.*, o.display_name AS organizer_name, o.phone_e164 AS organizer_phone,
@@ -1077,23 +1205,30 @@ async function boot() {
        FROM events e
        JOIN organizers o ON o.id = e.organizer_id
        JOIN categories c ON c.id = e.category_id
-       WHERE e.status = 'approved'
-       ORDER BY e.starts_at ASC
-       LIMIT 100`,
+       WHERE e.status = 'approved' ${liveAfter}
+       ORDER BY e.starts_at ASC, e.id ASC LIMIT $${liveParams.length}`,
+      liveParams,
     );
     const reports = await pool.query(
-      `SELECT r.id, r.event_id, r.reason, e.title, o.display_name
+      `SELECT r.id, r.event_id, r.reason, r.created_at, e.title, o.display_name
        FROM host_reports r JOIN events e ON e.id = r.event_id
        JOIN organizers o ON o.id = e.organizer_id
-       WHERE r.action IS NULL ORDER BY r.created_at LIMIT 100`,
+       WHERE r.action IS NULL ${reportAfter} ORDER BY r.created_at ASC, r.id ASC LIMIT $${reportParams.length}`,
+      reportParams,
     );
+    const pendingHasMore = pending.rows.length > q.limit; const pendingRows = pendingHasMore ? pending.rows.slice(0, q.limit) : pending.rows; const pendingLast = pendingRows.at(-1);
+    const liveHasMore = live.rows.length > q.limit; const liveRows = liveHasMore ? live.rows.slice(0, q.limit) : live.rows; const liveLast = liveRows.at(-1);
+    const reportsHasMore = reports.rows.length > q.limit; const reportRows = reportsHasMore ? reports.rows.slice(0, q.limit) : reports.rows; const reportLast = reportRows.at(-1);
     return {
-      reports: reports.rows.map((r) => ({
+      reports: reportRows.map((r) => ({
         id: r.id, eventId: r.event_id, eventTitle: r.title,
         organizerName: r.display_name, reason: r.reason,
       })),
-      pending: pending.rows.map((r) => mapEvent(r, { includeLicence: true })),
-      live: live.rows.map((r) => mapEvent(r, { includeLicence: true })),
+      pending: pendingRows.map((r) => mapEvent(r, { includeLicence: true })),
+      live: liveRows.map((r) => mapEvent(r, { includeLicence: true })),
+      nextPending: pendingHasMore && pendingLast ? Buffer.from(JSON.stringify({ createdAt: pendingLast.created_at, id: pendingLast.id })).toString('base64url') : null,
+      nextLive: liveHasMore && liveLast ? Buffer.from(JSON.stringify({ createdAt: liveLast.starts_at, id: liveLast.id })).toString('base64url') : null,
+      nextReports: reportsHasMore && reportLast ? Buffer.from(JSON.stringify({ createdAt: reportLast.created_at, id: reportLast.id })).toString('base64url') : null,
     };
   });
 

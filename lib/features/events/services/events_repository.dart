@@ -66,7 +66,7 @@ abstract class EventsRepository {
   Future<EventTicket> rsvp(String eventId, {int qty = 1});
   Future<void> cancelRsvp(String eventId);
 
-  Future<List<EventAttendee>> getAttendees(String eventId);
+  Future<List<EventAttendee>> getAttendees(String eventId, {bool more = false});
   Future<String?> getCheckInCode(String eventId);
   Future<bool> checkIn(
     String eventId, {
@@ -88,6 +88,7 @@ abstract class EventsRepository {
   Future<List<ReservationMessage>> getReservationMessages(
     String ticketId, {
     bool read = false,
+    bool older = false,
   });
   Future<void> sendReservationMessage(
     String ticketId, {

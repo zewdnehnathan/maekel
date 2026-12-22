@@ -8,20 +8,14 @@ import '../../auth/providers/auth_provider.dart';
 import '../components/food_shell.dart';
 import '../models/food_models.dart';
 import '../providers/food_providers.dart';
+import '../services/api_food_repository.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
 
 class FoodScreen extends ConsumerWidget {
   const FoodScreen({super.key});
 
-  static const _pins = [
-    'Bole',
-    'CMC',
-    'Kirkos',
-    'Yeka',
-    'Kazanchis',
-    'Arada',
-  ];
+  static const _pins = ['Bole', 'CMC', 'Kirkos', 'Yeka', 'Kazanchis', 'Arada'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,6 +23,7 @@ class FoodScreen extends ConsumerWidget {
     final kind = ref.watch(foodKindFilterProvider);
     final cart = ref.watch(foodCartProvider);
     final pin = ref.watch(foodCoverageSubcityProvider);
+    final repository = ref.watch(foodRepositoryProvider);
     final session = ref.watch(authProvider).session;
 
     final l10n = AppLocalizations.of(context)!;
@@ -74,7 +69,9 @@ class FoodScreen extends ConsumerWidget {
           IconButton(
             onPressed: () => context.push(AppRoutes.foodCart),
             icon: Badge(
-              label: Text('${cart.lines.fold<int>(0, (s, l) => s + l.quantity)}'),
+              label: Text(
+                '${cart.lines.fold<int>(0, (s, l) => s + l.quantity)}',
+              ),
               child: const Icon(Icons.shopping_bag_outlined),
             ),
             color: MaekelColors.food,
@@ -88,10 +85,7 @@ class FoodScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 6),
-          Text(
-            l10n.foodBlurb,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text(l10n.foodBlurb, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 14),
           Text(
             l10n.foodDeliveryPin.toUpperCase(),
@@ -119,8 +113,7 @@ class FoodScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           TextField(
-            onChanged: (v) =>
-                ref.read(foodQueryProvider.notifier).state = v,
+            onChanged: (v) => ref.read(foodQueryProvider.notifier).state = v,
             style: const TextStyle(color: MaekelColors.ink),
             decoration: InputDecoration(
               hintText: AppLocalizations.of(context)!.foodSearchHint,
@@ -164,9 +157,7 @@ class FoodScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    l10n.foodNoMerchants(
-                      localizedPlace(l10n, pin ?? ''),
-                    ),
+                    l10n.foodNoMerchants(localizedPlace(l10n, pin ?? '')),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -185,8 +176,7 @@ class FoodScreen extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: InkWell(
                   onTap: m.isOpen
-                      ? () =>
-                          context.push('${AppRoutes.food}/merchant/${m.id}')
+                      ? () => context.push('${AppRoutes.food}/merchant/${m.id}')
                       : null,
                   borderRadius: BorderRadius.circular(18),
                   child: Ink(
@@ -226,14 +216,14 @@ class FoodScreen extends ConsumerWidget {
                               children: [
                                 Text(
                                   m.name,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   '${m.kind.localized(AppLocalizations.of(context)!)} · ${localizedPlace(l10n, m.subcity)} · ★ ${m.rating}',
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium,
+                                  style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
@@ -243,9 +233,7 @@ class FoodScreen extends ConsumerWidget {
                                           m.deliveryFeeEtb,
                                         )
                                       : l10n.foodClosedHours(m.hoursLabel),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
                                         color: m.isOpen
                                             ? MaekelColors.food
@@ -263,6 +251,17 @@ class FoodScreen extends ConsumerWidget {
                 ),
               );
             }),
+          if (repository is ApiFoodRepository && repository.hasMoreMerchants)
+            Center(
+              child: TextButton(
+                onPressed: () => repository.loadMoreMerchants(
+                  kind,
+                  ref.read(foodQueryProvider),
+                  pin,
+                ),
+                child: const Text('Load more merchants'),
+              ),
+            ),
         ],
       ),
     );

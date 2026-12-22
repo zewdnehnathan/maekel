@@ -11,6 +11,7 @@ import '../components/event_dialogs.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import '../services/api_events_repository.dart';
 
 void openReservationChat(
   BuildContext context,
@@ -62,7 +63,7 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool older = false}) async {
     if (_loading) return;
     _loading = true;
     try {
@@ -70,6 +71,7 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
           .read(eventsRepositoryProvider)
           .getReservationMessages(
             widget.ticketId,
+            older: older,
             read:
                 ModalRoute.of(context)?.isCurrent == true &&
                 WidgetsBinding.instance.lifecycleState ==
@@ -77,7 +79,19 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
           );
       if (mounted)
         setState(() {
-          _messages = messages;
+          if (older) {
+            _messages = [...messages, ...?_messages];
+          } else if (_messages == null) {
+            _messages = messages;
+          } else {
+            final refreshedIds = messages.map((message) => message.id).toSet();
+            _messages = [
+              ..._messages!.where(
+                (message) => !refreshedIds.contains(message.id),
+              ),
+              ...messages,
+            ];
+          }
           _error = null;
         });
     } catch (e) {
@@ -126,6 +140,10 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
     final l10n = AppLocalizations.of(context)!;
     final userId = ref.watch(eventsUserIdProvider);
     final messages = _messages;
+    final repository = ref.watch(eventsRepositoryProvider);
+    final hasMoreMessages =
+        repository is ApiEventsRepository &&
+        repository.hasMoreReservationMessages(widget.ticketId);
     return EventsShell(
       title: widget.isHost ? l10n.eventsChatAttendee : l10n.eventsChatHost,
       showBottomNav: false,
@@ -145,8 +163,16 @@ class _ReservationChatScreenState extends ConsumerState<ReservationChatScreen> {
                 : ListView.builder(
                     reverse: true,
                     padding: const EdgeInsets.all(16),
-                    itemCount: messages.length,
+                    itemCount: messages.length + (hasMoreMessages ? 1 : 0),
                     itemBuilder: (context, index) {
+                      if (index == messages.length) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: () => _load(older: true),
+                            child: const Text('Load older messages'),
+                          ),
+                        );
+                      }
                       final message = messages[messages.length - index - 1];
                       final mine = message.mine ?? (message.senderId == userId);
                       return Align(

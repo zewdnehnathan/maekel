@@ -223,6 +223,8 @@ async function boot() {
         kind: z.enum(['restaurant', 'grocery']).optional(),
         query: z.string().optional(),
         subcity: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(24),
+        cursor: z.string().optional(),
       })
       .parse(req.query ?? {});
     const params: unknown[] = [];
@@ -234,7 +236,7 @@ async function boot() {
     if (q.query) {
       params.push(`%${q.query.toLowerCase()}%`);
       clauses.push(
-        `(LOWER(name) LIKE $${params.length} OR LOWER(subcity) LIKE $${params.length})`,
+        `(LOWER(name) LIKE $${params.length} OR LOWER(subcity) LIKE $${params.length} OR EXISTS (SELECT 1 FROM menu_items mi WHERE mi.merchant_id = merchants.id AND (LOWER(mi.name) LIKE $${params.length} OR LOWER(mi.description) LIKE $${params.length})))`,
       );
     }
     if (q.subcity) {
@@ -250,12 +252,24 @@ async function boot() {
         )`,
       );
     }
+    let cursor: { name?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid merchant cursor', 400, 'validation_error'); }
+      if (!cursor?.name || !cursor.id) throw new AppError('Invalid merchant cursor', 400, 'validation_error');
+      params.push(cursor.name, cursor.id);
+      clauses.push(`(name, id) > ($${params.length - 1}, $${params.length})`);
+    }
+    params.push(q.limit + 1);
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await pool.query(
-      `SELECT * FROM merchants ${where} ORDER BY name`,
+      `SELECT * FROM merchants ${where} ORDER BY name, id LIMIT $${params.length}`,
       params,
     );
-    return { items: res.rows.map(mapMerchant) };
+    const hasMore = res.rows.length > q.limit;
+    const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows;
+    const last = rows.at(-1);
+    return { items: rows.map(mapMerchant), next: hasMore && last ? Buffer.from(JSON.stringify({ name: last.name, id: last.id })).toString('base64url') : null };
   });
 
   app.get('/v1/food/merchants/:id', async (req) => {
@@ -267,11 +281,23 @@ async function boot() {
 
   app.get('/v1/food/merchants/:id/menu', async (req) => {
     const { id } = req.params as { id: string };
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(40), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { name?: string; id?: string } | undefined;
+    if (q.cursor) {
+      try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); }
+      catch { throw new AppError('Invalid menu cursor', 400, 'validation_error'); }
+      if (!cursor?.name || !cursor.id) throw new AppError('Invalid menu cursor', 400, 'validation_error');
+    }
+    const params: unknown[] = [id];
+    let after = '';
+    if (cursor) { params.push(cursor.name, cursor.id); after = `AND (name, id) > ($2, $3)`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM menu_items WHERE merchant_id = $1 ORDER BY name`,
-      [id],
+      `SELECT * FROM menu_items WHERE merchant_id = $1 ${after} ORDER BY name, id LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapMenuItem) };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapMenuItem), next: hasMore && last ? Buffer.from(JSON.stringify({ name: last.name, id: last.id })).toString('base64url') : null };
   });
 
   // ── Saved places ─────────────────────────────────────────────────────
@@ -462,11 +488,18 @@ async function boot() {
 
   app.get('/v1/food/orders', async (req) => {
     const user = requireAuth(req);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid order cursor', 400, 'validation_error'); } if (!cursor?.createdAt || !cursor.id) throw new AppError('Invalid order cursor', 400, 'validation_error'); }
+    const params: unknown[] = [user.sub]; let after = '';
+    if (cursor) { params.push(cursor.createdAt, cursor.id); after = `AND (created_at, id) < ($2::timestamptz, $3)`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC`,
-      [user.sub],
+      `SELECT * FROM orders WHERE customer_id = $1 ${after} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapOrder) };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapOrder), next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.get('/v1/food/orders/:id', async (req) => {
@@ -584,23 +617,37 @@ async function boot() {
   app.get('/v1/food/merchant/orders', async (req) => {
     const user = requireAuth(req);
     const merchant = await requireOwnedMerchant(user.sub, user.roles);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid order cursor', 400, 'validation_error'); } if (!cursor?.createdAt || !cursor.id) throw new AppError('Invalid order cursor', 400, 'validation_error'); }
+    const params: unknown[] = [merchant.id]; let after = '';
+    if (cursor) { params.push(cursor.createdAt, cursor.id); after = `AND (created_at, id) > ($2::timestamptz, $3)`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
       `SELECT * FROM orders WHERE merchant_id = $1
        AND status NOT IN ('delivered','cancelled')
-       ORDER BY created_at ASC`,
-      [merchant.id],
+       ${after} ORDER BY created_at ASC, id ASC LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapOrder), merchant };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapOrder), merchant, next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   });
 
   app.get('/v1/food/merchant/menu', async (req) => {
     const user = requireAuth(req);
     const merchant = await requireOwnedMerchant(user.sub, user.roles);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(40), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { name?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid menu cursor', 400, 'validation_error'); } if (!cursor?.name || !cursor.id) throw new AppError('Invalid menu cursor', 400, 'validation_error'); }
+    const params: unknown[] = [merchant.id]; let after = '';
+    if (cursor) { params.push(cursor.name, cursor.id); after = `AND (name, id) > ($2, $3)`; }
+    params.push(q.limit + 1);
     const res = await pool.query(
-      `SELECT * FROM menu_items WHERE merchant_id = $1 ORDER BY name`,
-      [merchant.id],
+      `SELECT * FROM menu_items WHERE merchant_id = $1 ${after} ORDER BY name, id LIMIT $${params.length}`,
+      params,
     );
-    return { items: res.rows.map(mapMenuItem), merchant };
+    const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
+    return { items: rows.map(mapMenuItem), merchant, next: hasMore && last ? Buffer.from(JSON.stringify({ name: last.name, id: last.id })).toString('base64url') : null };
   });
 
   app.post('/v1/food/merchant/menu', async (req) => {
@@ -797,7 +844,10 @@ async function boot() {
   app.get('/v1/food/rider/jobs', async (req) => {
     const user = requireAuth(req);
     requireRole(user, [...riderStaff]);
-    const availableRows = await listAvailableJobsForRider(pool, user.sub);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), cursor: z.string().optional() }).parse(req.query ?? {});
+    let cursor: { createdAt?: string; id?: string } | undefined;
+    if (q.cursor) { try { cursor = JSON.parse(Buffer.from(q.cursor, 'base64url').toString('utf8')); } catch { throw new AppError('Invalid job cursor', 400, 'validation_error'); } if (!cursor?.createdAt || !cursor.id) throw new AppError('Invalid job cursor', 400, 'validation_error'); }
+    const availablePage = await listAvailableJobsForRider(pool, user.sub, q.limit, cursor as {createdAt: string; id: string} | undefined);
     const mine = await pool.query(
       `SELECT * FROM orders
        WHERE rider_id = $1
@@ -806,8 +856,9 @@ async function boot() {
       [user.sub],
     );
     return {
-      available: availableRows.map(mapOrder),
+      available: availablePage.items.map(mapOrder),
       active: mine.rows.map(mapOrder),
+      next: availablePage.next,
     };
   });
 
@@ -872,19 +923,39 @@ async function boot() {
   app.get('/v1/food/ops/board', async (req) => {
     const user = requireAuth(req);
     requireRole(user, [...opsStaff]);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24), ordersCursor: z.string().optional(), merchantsCursor: z.string().optional() }).parse(req.query ?? {});
+    let orderCursor: { createdAt?: string; id?: string } | undefined;
+    let merchantCursor: { name?: string; id?: string } | undefined;
+    try {
+      if (q.ordersCursor) orderCursor = JSON.parse(Buffer.from(q.ordersCursor, 'base64url').toString('utf8'));
+      if (q.merchantsCursor) merchantCursor = JSON.parse(Buffer.from(q.merchantsCursor, 'base64url').toString('utf8'));
+    } catch { throw new AppError('Invalid ops cursor', 400, 'validation_error'); }
+    if (orderCursor && (!orderCursor.createdAt || !orderCursor.id)) throw new AppError('Invalid ops cursor', 400, 'validation_error');
+    if (merchantCursor && (!merchantCursor.name || !merchantCursor.id)) throw new AppError('Invalid ops cursor', 400, 'validation_error');
+    const orderParams: unknown[] = []; let orderAfter = '';
+    if (orderCursor) { orderParams.push(orderCursor.createdAt, orderCursor.id); orderAfter = `AND (created_at, id) < ($1::timestamptz, $2)`; }
+    orderParams.push(q.limit + 1);
+    const merchantParams: unknown[] = []; let merchantAfter = '';
+    if (merchantCursor) { merchantParams.push(merchantCursor.name, merchantCursor.id); merchantAfter = `AND (name, id) > ($1, $2)`; }
+    merchantParams.push(q.limit + 1);
     const orders = await pool.query(
       `SELECT * FROM orders
-       WHERE status NOT IN ('delivered','cancelled')
-          OR created_at > NOW() - INTERVAL '24 hours'
-       ORDER BY created_at DESC
-       LIMIT 100`,
+       WHERE (status NOT IN ('delivered','cancelled')
+          OR created_at > NOW() - INTERVAL '24 hours')
+       ${orderAfter} ORDER BY created_at DESC, id DESC LIMIT $${orderParams.length}`,
+      orderParams,
     );
     const merchants = await pool.query(
-      `SELECT * FROM merchants ORDER BY name`,
+      `SELECT * FROM merchants ${merchantAfter} ORDER BY name, id LIMIT $${merchantParams.length}`,
+      merchantParams,
     );
+    const orderHasMore = orders.rows.length > q.limit; const orderRows = orderHasMore ? orders.rows.slice(0, q.limit) : orders.rows; const lastOrder = orderRows.at(-1);
+    const merchantHasMore = merchants.rows.length > q.limit; const merchantRows = merchantHasMore ? merchants.rows.slice(0, q.limit) : merchants.rows; const lastMerchant = merchantRows.at(-1);
     return {
-      orders: orders.rows.map(mapOrder),
-      merchants: merchants.rows.map(mapMerchant),
+      orders: orderRows.map(mapOrder),
+      merchants: merchantRows.map(mapMerchant),
+      nextOrders: orderHasMore && lastOrder ? Buffer.from(JSON.stringify({ createdAt: lastOrder.created_at, id: lastOrder.id })).toString('base64url') : null,
+      nextMerchants: merchantHasMore && lastMerchant ? Buffer.from(JSON.stringify({ name: lastMerchant.name, id: lastMerchant.id })).toString('base64url') : null,
     };
   });
 

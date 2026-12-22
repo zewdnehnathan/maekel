@@ -10,6 +10,7 @@ import '../../../core/widgets/glass_panel.dart';
 import '../components/events_shell.dart';
 import '../models/events_models.dart';
 import '../providers/events_providers.dart';
+import '../services/api_events_repository.dart';
 import 'reservation_chat_screen.dart';
 import '../../../core/locale/place_l10n.dart';
 import '../../../l10n/app_localizations.dart';
@@ -47,6 +48,7 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
   @override
   Widget build(BuildContext context) {
     final tickets = ref.watch(myEventTicketsProvider);
+    final repo = ref.watch(eventsRepositoryProvider);
 
     return EventsShell(
       title: AppLocalizations.of(context)!.eventsTickets,
@@ -143,6 +145,14 @@ class _EventsTicketsScreenState extends ConsumerState<EventsTicketsScreen> {
                                             AppLocalizations.of(context)!.save,
                                           ),
                                         ),
+                                        if (repo is ApiEventsRepository &&
+                                            repo.hasMoreMyTickets)
+                                          Center(
+                                            child: TextButton(
+                                              onPressed: repo.loadMoreMyTickets,
+                                              child: const Text('Load more'),
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   );
