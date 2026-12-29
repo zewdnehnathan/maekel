@@ -85,6 +85,10 @@ abstract class FoodRepository {
   Future<FoodOrder> riderComplete(String orderId, {required String otp});
 
   Future<FoodOpsBoard> getOpsBoard();
+  Future<void> opsOnboardDeliveryOrg({
+    required String name,
+    required String ownerPhone,
+  });
   Future<FoodMerchant> opsOnboardMerchant({
     required String name,
     required MerchantKind kind,
@@ -619,6 +623,14 @@ class InMemoryFoodRepository implements FoodRepository {
       orders: List.unmodifiable(_orders),
       merchants: _merchants,
     );
+  }
+
+  @override
+  Future<void> opsOnboardDeliveryOrg({
+    required String name,
+    required String ownerPhone,
+  }) async {
+    throw UnsupportedError('Delivery company onboarding requires the API');
   }
 
   @override

@@ -210,6 +210,8 @@ class FoodOrder {
     this.cancelledAt,
     this.riderId,
     this.rejectReason,
+    this.customerPhone,
+    this.pickupMerchant,
   });
 
   final String id;
@@ -227,6 +229,8 @@ class FoodOrder {
   final DateTime? cancelledAt;
   final String? riderId;
   final String? rejectReason;
+  final String? customerPhone;
+  final FoodMerchant? pickupMerchant;
 
   int get grandTotalEtb => subtotalEtb + deliveryFeeEtb;
 
@@ -256,6 +260,8 @@ class FoodOrder {
       cancelledAt: cancelledAt ?? this.cancelledAt,
       riderId: clearRiderId ? null : (riderId ?? this.riderId),
       rejectReason: rejectReason ?? this.rejectReason,
+      customerPhone: customerPhone,
+      pickupMerchant: pickupMerchant,
     );
   }
 }
@@ -374,10 +380,7 @@ class DeliveryOrg {
 }
 
 class DeliveryMember {
-  const DeliveryMember({
-    required this.riderUserId,
-    required this.phone,
-  });
+  const DeliveryMember({required this.riderUserId, required this.phone});
 
   final String riderUserId;
   final String phone;

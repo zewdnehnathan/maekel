@@ -27,6 +27,7 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
   bool _busy = false;
   String? _error;
   Timer? _poll;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -44,6 +45,7 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    final version = ++_loadVersion;
     if (!silent) {
       setState(() {
         _loading = true;
@@ -52,7 +54,7 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
     }
     try {
       final jobs = await ref.read(foodRepositoryProvider).getRiderJobs();
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         _available = jobs.available;
         _active = jobs.active;
@@ -60,13 +62,13 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
         if (!silent) _error = null;
       });
     } on ApiException catch (e) {
-      if (!mounted || silent) return;
+      if (!mounted || silent || version != _loadVersion) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || silent) return;
+      if (!mounted || silent || version != _loadVersion) return;
       setState(() {
         _error = '$e';
         _loading = false;
@@ -75,6 +77,7 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
+    _loadVersion++;
     setState(() => _busy = true);
     try {
       await action();
@@ -134,9 +137,11 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
 
   Widget _jobCard(FoodOrder order, {required bool mine}) {
     final l10n = AppLocalizations.of(context)!;
-    final merchant = ref.watch(foodMerchantProvider(order.merchantId));
+    final merchant =
+        order.pickupMerchant ??
+        ref.watch(foodMerchantProvider(order.merchantId));
     final pickupName = merchant?.name ?? l10n.foodRestaurant;
-    final pickupAreaRaw = merchant?.subcity ?? order.address.subcity;
+    final pickupAreaRaw = merchant?.subcity ?? '';
     final pickupArea = localizedPlace(l10n, pickupAreaRaw);
     final pickupHours = merchant?.hoursLabel;
 
@@ -161,6 +166,8 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
             pickupHours == null ? pickupArea : '$pickupArea · $pickupHours',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          if (mine && merchant?.ownerPhone != null)
+            SelectableText('Pickup phone: ${merchant!.ownerPhone}'),
           const SizedBox(height: 8),
           Text(
             l10n.foodDropoff.toUpperCase(),
@@ -175,6 +182,17 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
             order.address.details,
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (mine)
+            SelectableText(
+              'Customer phone: ${order.customerPhone ?? 'Unavailable'}',
+            ),
+          if (order.notes.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Order notes: ${order.notes}'),
+          ],
+          const SizedBox(height: 8),
+          for (final line in order.lines)
+            Text('${line.quantity} × ${line.item.name}'),
           const SizedBox(height: 8),
           Text(
             l10n.foodCollectCod(order.grandTotalEtb),
@@ -198,6 +216,13 @@ class _FoodRiderScreenState extends ConsumerState<FoodRiderScreen> {
                           await ref
                               .read(foodRepositoryProvider)
                               .riderClaim(order.id);
+                          if (mounted) {
+                            setState(
+                              () => _available = _available
+                                  .where((job) => job.id != order.id)
+                                  .toList(),
+                            );
+                          }
                         }),
                   child: Text(AppLocalizations.of(context)!.foodClaimJob),
                 ),

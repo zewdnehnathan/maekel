@@ -35,6 +35,9 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
   final _coverage = TextEditingController(text: 'Bole, CMC');
   final _ownerPhone = TextEditingController();
   MerchantKind _kind = MerchantKind.restaurant;
+  bool _isDeliveryOrg = false;
+  bool _fetching = false;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -56,6 +59,9 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
+    if (silent && _fetching) return;
+    final version = ++_loadVersion;
+    _fetching = true;
     if (!silent) {
       setState(() {
         _loading = true;
@@ -64,34 +70,63 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
     }
     try {
       final repo = ref.read(foodRepositoryProvider);
-      final board = await repo.getOpsBoard();
-      final apps = await repo.opsListApplications(status: 'pending');
-      final reports = await repo.opsListReports(status: 'pending');
-      if (!mounted) return;
+      final errors = <String>[];
+      Future<void> section(String label, Future<void> Function() fetch) async {
+        try {
+          await fetch();
+        } catch (e) {
+          errors.add('$label: ${e is ApiException ? e.message : e}');
+        }
+      }
+
+      await Future.wait([
+        section('Applications', () async {
+          final apps = await repo.opsListApplications(status: 'pending');
+          if (mounted && version == _loadVersion) {
+            setState(() => _applications = apps);
+          }
+        }),
+        section('Order board', () async {
+          final board = await repo.getOpsBoard();
+          if (mounted && version == _loadVersion) {
+            setState(() {
+              _orders = board.orders;
+              _merchants = board.merchants;
+            });
+          }
+        }),
+        section('Customer reports', () async {
+          final reports = await repo.opsListReports(status: 'pending');
+          if (mounted && version == _loadVersion) {
+            setState(() => _reports = reports);
+          }
+        }),
+      ]);
+      if (!mounted || version != _loadVersion) return;
       setState(() {
-        _orders = board.orders;
-        _merchants = board.merchants;
-        _applications = apps;
-        _reports = reports;
         _loading = false;
-        if (!silent) _error = null;
+        _error = errors.isEmpty ? null : errors.join('\n');
       });
     } on ApiException catch (e) {
-      if (!mounted || silent) return;
+      if (!mounted || silent || version != _loadVersion) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || silent) return;
+      if (!mounted || silent || version != _loadVersion) return;
       setState(() {
         _error = '$e';
         _loading = false;
       });
+    } finally {
+      if (version == _loadVersion) _fetching = false;
     }
   }
 
   Future<void> _run(Future<void> Function() action) async {
+    _loadVersion++;
+    _fetching = false;
     setState(() => _busy = true);
     try {
       await action();
@@ -114,25 +149,64 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
   Future<void> _onboard() async {
     final name = _name.text.trim();
     final subcity = _subcity.text.trim();
-    if (name.isEmpty || subcity.isEmpty) return;
+    final ownerPhone = _ownerPhone.text.trim();
+    if (name.length < 2 ||
+        (!_isDeliveryOrg && subcity.isEmpty) ||
+        (_isDeliveryOrg && ownerPhone.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a name, restaurant area, and an owner phone for delivery companies.',
+          ),
+        ),
+      );
+      return;
+    }
     final coverage = _coverage.text
         .split(',')
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
-    final ownerLocal = _ownerPhone.text.replaceAll(RegExp(r'\D'), '');
+    var ownerLocal = ownerPhone.replaceAll(RegExp(r'\D'), '');
+    if (ownerLocal.length == 12 && ownerLocal.startsWith('251')) {
+      ownerLocal = ownerLocal.substring(3);
+    }
+    if (ownerLocal.length == 10 && ownerLocal.startsWith('0')) {
+      ownerLocal = ownerLocal.substring(1);
+    }
+    if (ownerLocal.isNotEmpty && !RegExp(r'^[79]\d{8}$').hasMatch(ownerLocal)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid Ethiopian mobile number.')),
+      );
+      return;
+    }
     await _run(() async {
-      await ref
-          .read(foodRepositoryProvider)
-          .opsOnboardMerchant(
-            name: name,
-            kind: _kind,
-            subcity: subcity,
-            coverageSubcities: coverage,
-            ownerPhone: ownerLocal.length == 9 ? ownerLocal : null,
-          );
+      if (_isDeliveryOrg) {
+        await ref
+            .read(foodRepositoryProvider)
+            .opsOnboardDeliveryOrg(name: name, ownerPhone: ownerLocal);
+      } else {
+        await ref
+            .read(foodRepositoryProvider)
+            .opsOnboardMerchant(
+              name: name,
+              kind: _kind,
+              subcity: subcity,
+              coverageSubcities: coverage,
+              ownerPhone: ownerLocal.length == 9 ? ownerLocal : null,
+            );
+      }
       _name.clear();
       _ownerPhone.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Partner created. The owner can sign in again to refresh access.',
+            ),
+          ),
+        );
+      }
     });
   }
 
@@ -198,20 +272,17 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
       ],
       child: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: MaekelColors.danger),
-                ),
-              ),
-            )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(color: MaekelColors.danger),
+                    ),
+                  ),
                 Text(
                   'CUSTOMER NO-SHOW REPORTS (${_reports.length})',
                   style: Theme.of(context).textTheme.labelLarge,
@@ -459,28 +530,40 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      DropdownButtonFormField<MerchantKind>(
+                      DropdownButtonFormField<String>(
                         // ignore: deprecated_member_use
-                        value: _kind,
+                        value: _isDeliveryOrg ? 'delivery_org' : _kind.name,
                         dropdownColor: MaekelColors.panel,
                         decoration: InputDecoration(labelText: l10n.foodKind),
                         items: [
                           DropdownMenuItem(
-                            value: MerchantKind.restaurant,
+                            value: 'restaurant',
                             child: Text(l10n.foodRestaurant),
                           ),
                           DropdownMenuItem(
-                            value: MerchantKind.grocery,
+                            value: 'grocery',
                             child: Text(l10n.foodGrocery),
+                          ),
+                          const DropdownMenuItem(
+                            value: 'delivery_org',
+                            child: Text('Delivery company'),
                           ),
                         ],
                         onChanged: (v) {
-                          if (v != null) setState(() => _kind = v);
+                          if (v != null) {
+                            setState(() {
+                              _isDeliveryOrg = v == 'delivery_org';
+                              if (!_isDeliveryOrg) {
+                                _kind = MerchantKind.values.byName(v);
+                              }
+                            });
+                          }
                         },
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _subcity,
+                        enabled: !_isDeliveryOrg,
                         style: const TextStyle(color: MaekelColors.ink),
                         decoration: InputDecoration(
                           labelText: l10n.foodSubcity,
@@ -489,6 +572,7 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
                       const SizedBox(height: 10),
                       TextField(
                         controller: _coverage,
+                        enabled: !_isDeliveryOrg,
                         style: const TextStyle(color: MaekelColors.ink),
                         decoration: InputDecoration(
                           labelText: l10n.foodCoverageLabel,
@@ -512,7 +596,11 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
                           foregroundColor: MaekelColors.ink,
                         ),
                         onPressed: _busy ? null : _onboard,
-                        child: Text(l10n.foodCreateMerchant),
+                        child: Text(
+                          _isDeliveryOrg
+                              ? 'Create delivery company'
+                              : l10n.foodCreateMerchant,
+                        ),
                       ),
                     ],
                   ),

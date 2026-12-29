@@ -17,6 +17,7 @@ import {
   grantIdentityRole,
   listAvailableJobsForRider,
   phoneForUserId,
+  phonesForUserIds,
   registerPartnerRoutes,
   resolveUserByPhone,
 } from './partner_routes.js';
@@ -855,9 +856,18 @@ async function boot() {
        ORDER BY created_at ASC`,
       [user.sub],
     );
+    const merchantIds = [...new Set([...availablePage.items, ...mine.rows].map(row => row.merchant_id))];
+    const merchants = await pool.query('SELECT * FROM merchants WHERE id = ANY($1::text[])', [merchantIds]);
+    const pickups = new Map(merchants.rows.map(row => [row.id, mapMerchant(row)]));
+    const phones = await phonesForUserIds(mine.rows.map(row => row.customer_id as string));
+    const riderOrder = (row: Record<string, unknown>, assigned: boolean) => ({
+      ...mapOrder(row),
+      pickupMerchant: pickups.get(row.merchant_id) ?? null,
+      customerPhone: assigned ? phones.get(row.customer_id as string) ?? null : null,
+    });
     return {
-      available: availablePage.items.map(mapOrder),
-      active: mine.rows.map(mapOrder),
+      available: availablePage.items.map(row => riderOrder(row, false)),
+      active: mine.rows.map(row => riderOrder(row, true)),
       next: availablePage.next,
     };
   });

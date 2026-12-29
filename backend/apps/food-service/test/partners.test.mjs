@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import Fastify from 'fastify';
+import pg from 'pg';
+import { signAccessToken } from '@maekel/shared';
+import { registerPartnerRoutes } from '../dist/partner_routes.js';
+
+const ownerId = '00000000-0000-4000-8000-000000000001';
+const appId = '00000000-0000-4000-8000-000000000002';
+const application = { id: appId, kind: 'restaurant', status: 'pending',
+  applicant_user_id: ownerId, applicant_phone: '+251911111111', title: 'Test partner', subcity: 'Bole' };
+
+async function fixture(t, { kind = 'restaurant', failGrant = false } = {}) {
+  const statements = [];
+  t.mock.method(pg.Pool.prototype, 'query', async (sql) => {
+    if (sql.includes('role_grants') && failGrant) throw new Error('Identity unavailable');
+    return { rowCount: 1, rows: [{ id: ownerId, phone_e164: '+251911111111' }] };
+  });
+  const query = async (sql) => {
+    statements.push(sql);
+    if (sql.includes('SELECT * FROM merchant_applications'))
+      return { rowCount: 1, rows: [{ ...application, kind }] };
+    if (sql.includes('SELECT id FROM')) return { rowCount: 0, rows: [] };
+    if (sql.includes('UPDATE merchant_applications'))
+      return { rowCount: 1, rows: [{ ...application, kind,
+        status: sql.includes("'rejected'") ? 'rejected' : 'approved' }] };
+    return { rowCount: 1, rows: [{ id: 'org-id', name: 'Test partner', owner_user_id: ownerId }] };
+  };
+  const pool = { query, connect: async () => ({ query, release: () => statements.push('RELEASE') }) };
+  const server = Fastify();
+  server.setErrorHandler((error, _req, reply) => reply.code(error.statusCode ?? 500).send({ message: error.message }));
+  registerPartnerRoutes(server, pool, { mapMerchant: row => row, mapOrder: row => row,
+    publicApiBase: '', extensionForMime: () => '.jpg' });
+  t.after(() => server.close());
+  const request = (url, roles = ['food_ops'], payload = {}) => server.inject({
+    method: 'POST', url, payload,
+    headers: { authorization: `Bearer ${signAccessToken({ sub: ownerId, phone: '+251911111111', roles })}` },
+  });
+  return { request, statements };
+}
+
+for (const kind of ['restaurant', 'delivery_org']) {
+  test(`food ops can approve ${kind} applications`, async t => {
+    const { request, statements } = await fixture(t, { kind });
+    const response = await request(`/v1/food/ops/applications/${appId}/approve`);
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.json().application.status, 'approved');
+    assert.ok(statements.some(sql => sql.includes('FOR UPDATE')));
+    assert.ok(statements.includes('COMMIT'));
+    assert.equal(statements.at(-1), 'RELEASE');
+  });
+}
+
+test('food ops can reject an application', async t => {
+  const { request } = await fixture(t);
+  const response = await request(`/v1/food/ops/applications/${appId}/reject`);
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.json().status, 'rejected');
+});
+
+test('failed role grant rolls back approval so it can be retried', async t => {
+  const { request, statements } = await fixture(t, { failGrant: true });
+  const response = await request(`/v1/food/ops/applications/${appId}/approve`);
+  assert.equal(response.statusCode, 500);
+  assert.ok(statements.includes('ROLLBACK'));
+  assert.ok(!statements.includes('COMMIT'));
+  assert.equal(statements.at(-1), 'RELEASE');
+});
+
+test('food ops can directly create a delivery company', async t => {
+  const { request, statements } = await fixture(t);
+  const response = await request('/v1/food/ops/delivery-orgs', ['food_ops'], {
+    name: 'Test partner', ownerPhone: '911111111',
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.json().ownerUserId, ownerId);
+  assert.ok(statements.includes('COMMIT'));
+});
+
+test('customers cannot review applications or create delivery companies', async t => {
+  const { request, statements } = await fixture(t);
+  for (const url of [`/v1/food/ops/applications/${appId}/approve`,
+    `/v1/food/ops/applications/${appId}/reject`, '/v1/food/ops/delivery-orgs']) {
+    const response = await request(url, ['customer']);
+    assert.equal(response.statusCode, 403, response.body);
+  }
+  assert.deepEqual(statements, []);
+});

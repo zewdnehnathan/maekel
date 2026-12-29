@@ -85,6 +85,17 @@ export async function phoneForUserId(userId: string): Promise<string | null> {
   });
 }
 
+export async function phonesForUserIds(userIds: string[]): Promise<Map<string, string>> {
+  if (!userIds.length) return new Map();
+  return withIdentityPool(async (identityPool) => {
+    const result = await identityPool.query(
+      'SELECT id, phone_e164 FROM users WHERE id = ANY($1::uuid[])',
+      [[...new Set(userIds)]],
+    );
+    return new Map(result.rows.map(row => [row.id as string, row.phone_e164 as string]));
+  });
+}
+
 function mapApplication(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -325,94 +336,140 @@ export function registerPartnerRoutes(
       .object({ note: z.string().optional() })
       .parse(req.body ?? {});
 
-    const appRes = await pool.query(
-      `SELECT * FROM merchant_applications WHERE id = $1`,
-      [id],
-    );
-    if (!appRes.rowCount) throw new AppError('Not found', 404, 'not_found');
-    const application = appRes.rows[0] as Record<string, unknown>;
-    if (application.status !== 'pending') {
-      throw new AppError('Already reviewed', 400, 'bad_status');
-    }
-
-    const applicantId = application.applicant_user_id as string;
-    const phone = application.applicant_phone as string;
-    const title = application.title as string;
-    const subcity = (application.subcity as string) || 'Bole';
-    const licenseMediaId = application.license_media_id as string | null;
-    const kind = application.kind as string;
-
-    if (kind === 'restaurant') {
-      const taken = await pool.query(
-        `SELECT id FROM merchants WHERE owner_user_id = $1`,
-        [applicantId],
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const appRes = await client.query(
+        `SELECT * FROM merchant_applications WHERE id = $1 FOR UPDATE`,
+        [id],
       );
-      if (taken.rowCount) {
-        throw new AppError(
-          'Applicant already owns a restaurant',
-          409,
-          'already_owner',
-        );
+      if (!appRes.rowCount) throw new AppError('Not found', 404, 'not_found');
+      const application = appRes.rows[0] as Record<string, unknown>;
+      if (application.status !== 'pending') {
+        throw new AppError('Already reviewed', 400, 'bad_status');
       }
-      const merchantId = `m-${title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .slice(0, 20)}-${crypto.randomUUID().slice(0, 6)}`;
-      await pool.query(
-        `INSERT INTO merchants (
-          id, name, kind, subcity, is_open, eta_minutes, delivery_fee_etb,
-          min_order_etb, rating, cover_url, hours_label, owner_user_id,
-          owner_phone, coverage_subcities, self_delivery
-        ) VALUES ($1,$2,'restaurant',$3,TRUE,35,70,150,4.0,$4,'10:00 – 22:00',$5,$6,$7,FALSE)`,
-        [
-          merchantId,
-          title,
-          subcity,
-          'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=900',
-          applicantId,
-          phone,
-          JSON.stringify([subcity]),
-        ],
-      );
-      await grantIdentityRole(applicantId, 'food_merchant');
-    } else if (kind === 'delivery_org') {
-      const taken = await pool.query(
-        `SELECT id FROM delivery_orgs WHERE owner_user_id = $1`,
-        [applicantId],
-      );
-      if (taken.rowCount) {
-        throw new AppError(
-          'Applicant already owns a delivery org',
-          409,
-          'already_owner',
-        );
-      }
-      const orgId = `d-${title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .slice(0, 20)}-${crypto.randomUUID().slice(0, 6)}`;
-      await pool.query(
-        `INSERT INTO delivery_orgs (
-          id, name, owner_user_id, owner_phone, license_media_id, is_active
-        ) VALUES ($1,$2,$3,$4,$5,TRUE)`,
-        [orgId, title, applicantId, phone, licenseMediaId],
-      );
-      await grantIdentityRole(applicantId, 'food_delivery_merchant');
-    } else {
-      throw new AppError('Unknown application kind', 400, 'validation_error');
-    }
 
-    const updated = await pool.query(
-      `UPDATE merchant_applications
-       SET status = 'approved', review_note = $2, reviewed_by = $3, reviewed_at = NOW()
-       WHERE id = $1
-       RETURNING *`,
-      [id, body.note ?? 'Approved', user.sub],
-    );
-    return {
-      application: mapApplication(updated.rows[0]),
-      roleRefreshHint: 'Applicant must log out and OTP again to refresh roles',
-    };
+      const applicantId = application.applicant_user_id as string;
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [applicantId]);
+      const phone = application.applicant_phone as string;
+      const title = application.title as string;
+      const subcity = (application.subcity as string) || 'Bole';
+      const licenseMediaId = application.license_media_id as string | null;
+      const kind = application.kind as string;
+
+      if (kind === 'restaurant') {
+        const taken = await client.query(
+          `SELECT id FROM merchants WHERE owner_user_id = $1`,
+          [applicantId],
+        );
+        if (taken.rowCount) {
+          throw new AppError(
+            'Applicant already owns a restaurant',
+            409,
+            'already_owner',
+          );
+        }
+        const merchantId = `m-${title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 20)}-${crypto.randomUUID().slice(0, 6)}`;
+        await client.query(
+          `INSERT INTO merchants (
+            id, name, kind, subcity, is_open, eta_minutes, delivery_fee_etb,
+            min_order_etb, rating, cover_url, hours_label, owner_user_id,
+            owner_phone, coverage_subcities, self_delivery
+          ) VALUES ($1,$2,'restaurant',$3,TRUE,35,70,150,4.0,$4,'10:00 – 22:00',$5,$6,$7,FALSE)`,
+          [
+            merchantId,
+            title,
+            subcity,
+            'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=900',
+            applicantId,
+            phone,
+            JSON.stringify([subcity]),
+          ],
+        );
+        await grantIdentityRole(applicantId, 'food_merchant');
+      } else if (kind === 'delivery_org') {
+        const taken = await client.query(
+          `SELECT id FROM delivery_orgs WHERE owner_user_id = $1`,
+          [applicantId],
+        );
+        if (taken.rowCount) {
+          throw new AppError(
+            'Applicant already owns a delivery org',
+            409,
+            'already_owner',
+          );
+        }
+        const orgId = `d-${title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 20)}-${crypto.randomUUID().slice(0, 6)}`;
+        await client.query(
+          `INSERT INTO delivery_orgs (
+            id, name, owner_user_id, owner_phone, license_media_id, is_active
+          ) VALUES ($1,$2,$3,$4,$5,TRUE)`,
+          [orgId, title, applicantId, phone, licenseMediaId],
+        );
+        await grantIdentityRole(applicantId, 'food_delivery_merchant');
+      } else {
+        throw new AppError('Unknown application kind', 400, 'validation_error');
+      }
+
+      const updated = await client.query(
+        `UPDATE merchant_applications
+         SET status = 'approved', review_note = $2, reviewed_by = $3, reviewed_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [id, body.note ?? 'Approved', user.sub],
+      );
+      await client.query('COMMIT');
+      return {
+        application: mapApplication(updated.rows[0]),
+        roleRefreshHint: 'Applicant must log out and OTP again to refresh roles',
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
+  app.post('/v1/food/ops/delivery-orgs', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...opsStaff]);
+    const body = z.object({
+      name: z.string().trim().min(2).max(80),
+      ownerPhone: z.string().trim().min(9).max(20),
+    }).parse(req.body ?? {});
+    const owner = await resolveUserByPhone(body.ownerPhone);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialize onboarding for the same owner across operations requests.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [owner.id]);
+      const existing = await client.query(
+        'SELECT id FROM delivery_orgs WHERE owner_user_id = $1', [owner.id],
+      );
+      if (existing.rowCount) {
+        throw new AppError('Owner already has a delivery company', 409, 'already_owner');
+      }
+      const result = await client.query(
+        `INSERT INTO delivery_orgs (id, name, owner_user_id, owner_phone, is_active)
+         VALUES ($1, $2, $3, $4, TRUE) RETURNING *`,
+        [`d-${crypto.randomUUID()}`, body.name, owner.id, owner.phone],
+      );
+      await grantIdentityRole(owner.id, 'food_delivery_merchant');
+      await client.query('COMMIT');
+      return mapOrg(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   });
 
   // ── Delivery org console ─────────────────────────────────────────────

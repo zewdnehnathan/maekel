@@ -34,7 +34,7 @@ class ApiFoodRepository implements FoodRepository {
   bool _merchantOrdersLoadingMore = false;
   String? _riderAvailableCursor;
   bool _riderJobsLoadingMore = false;
-  bool _riderJobsInitialized = false;
+  int _riderPages = 1;
   final List<FoodOrder> _riderAvailable = [];
   final List<FoodOrder> _opsOrders = [];
   final List<FoodMerchant> _opsMerchants = [];
@@ -793,23 +793,31 @@ class ApiFoodRepository implements FoodRepository {
 
   @override
   Future<RiderJobs> getRiderJobs() async {
-    final raw = await _client.get(
-      '/v1/food/rider/jobs',
-      auth: true,
-      query: {'limit': '24'},
-    ) as Map<String, dynamic>;
-    final firstPage = ((raw['available'] as List?) ?? const [])
-        .cast<Map<String, dynamic>>()
-        .map(_parseOrder)
-        .toList();
-    final firstIds = firstPage.map((order) => order.id).toSet();
-    final existing = List<FoodOrder>.of(_riderAvailable);
+    final refreshed = <FoodOrder>[];
+    Map<String, dynamic> raw = {};
+    String? cursor;
+    for (var page = 0; page < _riderPages; page++) {
+      raw = await _client.get(
+        '/v1/food/rider/jobs',
+        auth: true,
+        query: {'limit': '24', if (cursor != null) 'cursor': cursor},
+      ) as Map<String, dynamic>;
+      refreshed.addAll(
+        ((raw['available'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(_parseOrder)
+            .where(
+              (order) =>
+                  order.riderId == null && order.status == OrderStatus.ready,
+            ),
+      );
+      cursor = raw['next'] as String?;
+      if (cursor == null) break;
+    }
     _riderAvailable
       ..clear()
-      ..addAll(firstPage)
-      ..addAll(existing.where((order) => !firstIds.contains(order.id)));
-    if (!_riderJobsInitialized) _riderAvailableCursor = raw['next'] as String?;
-    _riderJobsInitialized = true;
+      ..addAll({for (final order in refreshed) order.id: order}.values);
+    _riderAvailableCursor = cursor;
     final active = ((raw['active'] as List?) ?? const [])
         .cast<Map<String, dynamic>>()
         .map(_parseOrder)
@@ -839,6 +847,7 @@ class ApiFoodRepository implements FoodRepository {
       final ids = _riderAvailable.map((order) => order.id).toSet();
       _riderAvailable.addAll(items.where((order) => !ids.contains(order.id)));
       _riderAvailableCursor = raw['next'] as String?;
+      _riderPages++;
       final active = ((raw['active'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
           .map(_parseOrder)
@@ -859,6 +868,7 @@ class ApiFoodRepository implements FoodRepository {
       '/v1/food/rider/jobs/$orderId/claim',
       auth: true,
     ) as Map<String, dynamic>;
+    _riderAvailable.removeWhere((order) => order.id == orderId);
     return _upsertOrder(_parseOrder(raw));
   }
 
@@ -927,6 +937,18 @@ class ApiFoodRepository implements FoodRepository {
     return FoodOpsBoard(
       orders: List.unmodifiable(_opsOrders),
       merchants: List.unmodifiable(_opsMerchants),
+    );
+  }
+
+  @override
+  Future<void> opsOnboardDeliveryOrg({
+    required String name,
+    required String ownerPhone,
+  }) async {
+    await _client.post(
+      '/v1/food/ops/delivery-orgs',
+      auth: true,
+      body: {'name': name, 'ownerPhone': ownerPhone},
     );
   }
 
@@ -1474,6 +1496,10 @@ class ApiFoodRepository implements FoodRepository {
           : DateTime.parse(j['cancelledAt'].toString()),
       riderId: j['riderId'] as String?,
       rejectReason: j['rejectReason'] as String?,
+      customerPhone: j['customerPhone'] as String?,
+      pickupMerchant: j['pickupMerchant'] == null
+          ? null
+          : _parseMerchant(j['pickupMerchant'] as Map<String, dynamic>),
     );
   }
 }
