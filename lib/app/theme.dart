@@ -211,6 +211,7 @@ ThemeData buildMaekelTheme() {
       titleSmall: displayFont(fontSize: 14, fontWeight: FontWeight.w600),
       bodyLarge: bodyFont(fontSize: 16, height: 1.45),
       bodyMedium: bodyFont(fontSize: 14, height: 1.4, color: MaekelColors.muted),
+      bodySmall: bodyFont(fontSize: 12, height: 1.4, color: MaekelColors.muted),
       labelLarge: bodyFont(
         fontSize: 12,
         fontWeight: FontWeight.w600,

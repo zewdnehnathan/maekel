@@ -393,36 +393,40 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            FilledButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _run(() async {
-                                      await ref
-                                          .read(foodRepositoryProvider)
-                                          .opsApproveApplication(app.id);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Approved. Applicant must re-OTP for roles.',
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .opsApproveApplication(app.id);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Approved. Applicant must re-OTP for roles.',
+                                                  ),
                                                 ),
-                                              ),
-                                            );
-                                      }
-                                    }),
-                              child: const Text('Approve'),
+                                              );
+                                        }
+                                      }),
+                                child: const Text('Approve'),
+                              ),
                             ),
                             const SizedBox(width: 8),
-                            OutlinedButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _run(() async {
-                                      await ref
-                                          .read(foodRepositoryProvider)
-                                          .opsRejectApplication(app.id);
-                                    }),
-                              child: const Text('Reject'),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        await ref
+                                            .read(foodRepositoryProvider)
+                                            .opsRejectApplication(app.id);
+                                      }),
+                                child: const Text('Reject'),
+                              ),
                             ),
                           ],
                         ),

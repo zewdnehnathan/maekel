@@ -57,6 +57,10 @@ void main() {
       tester,
     ) async {
       final repo = _Repository();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final router = GoRouter(
         routes: [GoRoute(path: '/', builder: (_, _) => const FoodOpsScreen())],
       );
@@ -65,6 +69,20 @@ void main() {
         ProviderScope(
           overrides: [foodRepositoryProvider.overrideWithValue(repo)],
           child: MaterialApp.router(
+            // Match the production theme's full-width button constraints.
+            theme: ThemeData(
+              brightness: Brightness.dark,
+              filledButtonTheme: FilledButtonThemeData(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                ),
+              ),
+              outlinedButtonTheme: OutlinedButtonThemeData(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                ),
+              ),
+            ),
             routerConfig: router,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
@@ -73,6 +91,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text(action));
       await tester.tap(find.text(action));
       await tester.pump();
