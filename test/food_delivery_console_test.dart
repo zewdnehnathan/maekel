@@ -64,7 +64,10 @@ void main() {
     expect(tester.widget<Text>(find.text('Add')).softWrap, isFalse);
     expect(tester.takeException(), isNull);
 
-    await tester.enterText(find.byType(TextField).first, '900000012');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Rider phone (9 digits)'),
+      '900000012',
+    );
     await tester.tap(find.text('Add'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

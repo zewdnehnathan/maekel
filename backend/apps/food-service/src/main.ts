@@ -103,6 +103,7 @@ async function boot() {
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS owner_phone TEXT`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS self_delivery BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS delivery_org_ids JSONB NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_org_id TEXT`,
     `CREATE TABLE IF NOT EXISTS merchant_applications (
       id UUID PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -124,8 +125,10 @@ async function boot() {
       owner_phone TEXT,
       license_media_id TEXT,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      delivery_fee_etb INT NOT NULL DEFAULT 70,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE delivery_orgs ADD COLUMN IF NOT EXISTS delivery_fee_etb INT NOT NULL DEFAULT 70`,
     `CREATE TABLE IF NOT EXISTS delivery_org_members (
       org_id TEXT NOT NULL REFERENCES delivery_orgs(id) ON DELETE CASCADE,
       rider_user_id UUID NOT NULL,
@@ -436,6 +439,7 @@ async function boot() {
           details: z.string(),
         }),
         notes: z.string().default(''),
+        deliveryOrgId: z.string().min(1).optional(),
       })
       .parse(req.body ?? {});
     const cart = await getCart(user.sub);
@@ -462,13 +466,33 @@ async function boot() {
         'min_order',
       );
     }
+    let deliveryOrgId: string | null = null;
+    let deliveryFeeEtb = merchant.deliveryFeeEtb;
+    if (!merchant.selfDelivery) {
+      const allowedIds = merchant.deliveryOrgIds;
+      const orgs = await pool.query(
+        `SELECT id, delivery_fee_etb FROM delivery_orgs
+         WHERE is_active = TRUE AND (cardinality($1::text[]) = 0 OR id = ANY($1::text[]))`,
+        [allowedIds],
+      );
+      const selected = orgs.rows.find((row) => row.id === body.deliveryOrgId);
+      if (!selected) {
+        throw new AppError(
+          orgs.rowCount ? 'Choose an available delivery company' : 'No delivery companies are available for this restaurant',
+          400,
+          'invalid_delivery_org',
+        );
+      }
+      deliveryOrgId = selected.id as string;
+      deliveryFeeEtb = selected.delivery_fee_etb as number;
+    }
     const id = crypto.randomUUID();
     const otp = String(100000 + Math.floor(Math.random() * 900000));
     await pool.query(
       `INSERT INTO orders (
         id, customer_id, merchant_id, lines, address, notes,
-        subtotal_etb, delivery_fee_etb, status, delivery_otp
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'placed',$9)`,
+        subtotal_etb, delivery_fee_etb, delivery_org_id, status, delivery_otp
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'placed',$10)`,
       [
         id,
         user.sub,
@@ -477,7 +501,8 @@ async function boot() {
         JSON.stringify(body.address),
         body.notes,
         cart.subtotalEtb,
-        merchant.deliveryFeeEtb,
+        deliveryFeeEtb,
+        deliveryOrgId,
         otp,
       ],
     );
@@ -1344,6 +1369,7 @@ type OrderDto = {
   id: string;
   customerId: string;
   merchantId: string;
+  deliveryOrgId: string | null;
   riderId: string | null;
   lines: unknown;
   address: unknown;
@@ -1412,6 +1438,7 @@ function mapOrder(row: Record<string, unknown>): OrderDto {
     id: row.id as string,
     customerId: row.customer_id as string,
     merchantId: row.merchant_id as string,
+    deliveryOrgId: (row.delivery_org_id as string | null) ?? null,
     riderId: (row.rider_id as string | null) ?? null,
     lines: row.lines,
     address: row.address,

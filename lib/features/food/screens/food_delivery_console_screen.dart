@@ -25,6 +25,8 @@ class _FoodDeliveryConsoleScreenState
   List<FoodOrder> _active = const [];
   List<FoodOrder> _reportable = const [];
   final _phone = TextEditingController();
+  late final TextEditingController _fee;
+  final _feeFocus = FocusNode();
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -33,6 +35,7 @@ class _FoodDeliveryConsoleScreenState
   @override
   void initState() {
     super.initState();
+    _fee = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     _poll = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!_busy && mounted) unawaited(_load(silent: true));
@@ -43,6 +46,8 @@ class _FoodDeliveryConsoleScreenState
   void dispose() {
     _poll?.cancel();
     _phone.dispose();
+    _fee.dispose();
+    _feeFocus.dispose();
     super.dispose();
   }
 
@@ -62,6 +67,7 @@ class _FoodDeliveryConsoleScreenState
       if (!mounted) return;
       setState(() {
         _org = org;
+        if (!_feeFocus.hasFocus) _fee.text = org.deliveryFeeEtb.toString();
         _members = members;
         _active = active;
         _reportable = reportable;
@@ -79,6 +85,32 @@ class _FoodDeliveryConsoleScreenState
         _error = '$e';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _saveFee() async {
+    final value = int.tryParse(_fee.text.trim());
+    if (value == null || value < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid delivery fee in ETB.')),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final org = await ref.read(foodRepositoryProvider).setDeliveryFee(value);
+      if (mounted) {
+        setState(() => _org = org);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Delivery fee updated.')));
+      }
+    } on ApiException catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -137,6 +169,34 @@ class _FoodDeliveryConsoleScreenState
                         ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'DELIVERY FEE',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _fee,
+                        focusNode: _feeFocus,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Fee (ETB)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 90,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _saveFee,
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 18),
                 Text(

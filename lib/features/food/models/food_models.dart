@@ -216,6 +216,7 @@ class FoodOrder {
     this.rejectReason,
     this.customerPhone,
     this.pickupMerchant,
+    this.deliveryOrgId,
   });
 
   final String id;
@@ -232,6 +233,7 @@ class FoodOrder {
   final DateTime createdAt;
   final DateTime? cancelledAt;
   final String? riderId;
+  final String? deliveryOrgId;
   final String? rejectReason;
   final String? customerPhone;
   final FoodMerchant? pickupMerchant;
@@ -245,6 +247,7 @@ class FoodOrder {
     OrderStatus? status,
     DateTime? cancelledAt,
     String? riderId,
+    String? deliveryOrgId,
     String? rejectReason,
     bool clearRiderId = false,
   }) {
@@ -263,6 +266,7 @@ class FoodOrder {
       createdAt: createdAt,
       cancelledAt: cancelledAt ?? this.cancelledAt,
       riderId: clearRiderId ? null : (riderId ?? this.riderId),
+      deliveryOrgId: deliveryOrgId ?? this.deliveryOrgId,
       rejectReason: rejectReason ?? this.rejectReason,
       customerPhone: customerPhone,
       pickupMerchant: pickupMerchant,
@@ -374,6 +378,7 @@ class DeliveryOrg {
     required this.ownerUserId,
     this.ownerPhone,
     this.isActive = true,
+    this.deliveryFeeEtb = 70,
   });
 
   final String id;
@@ -381,6 +386,7 @@ class DeliveryOrg {
   final String ownerUserId;
   final String? ownerPhone;
   final bool isActive;
+  final int deliveryFeeEtb;
 }
 
 class DeliveryMember {

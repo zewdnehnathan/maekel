@@ -121,6 +121,7 @@ function mapOrg(row: Record<string, unknown>) {
     ownerPhone: row.owner_phone,
     licenseMediaId: row.license_media_id,
     isActive: row.is_active,
+    deliveryFeeEtb: row.delivery_fee_etb,
     createdAt: row.created_at,
   };
 }
@@ -510,9 +511,40 @@ export function registerPartnerRoutes(
     );
     if (!owned.rowCount) throw new AppError('No restaurant linked', 403, 'no_merchant');
     const res = await pool.query(
-      `SELECT id, name FROM delivery_orgs WHERE is_active = TRUE ORDER BY name`,
+      `SELECT id, name, delivery_fee_etb FROM delivery_orgs WHERE is_active = TRUE ORDER BY name`,
     );
-    return { items: res.rows.map(row => ({ id: row.id, name: row.name })) };
+    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb })) };
+  });
+
+  app.get('/v1/food/merchants/:merchantId/delivery-options', async (req) => {
+    requireAuth(req);
+    const { merchantId } = req.params as { merchantId: string };
+    const merchantRes = await pool.query(
+      'SELECT self_delivery, delivery_org_ids FROM merchants WHERE id = $1',
+      [merchantId],
+    );
+    if (!merchantRes.rowCount) throw new AppError('Merchant not found', 404, 'not_found');
+    if (merchantRes.rows[0].self_delivery) return { items: [] };
+    const ids = (merchantRes.rows[0].delivery_org_ids ?? []) as string[];
+    const res = await pool.query(
+      `SELECT id, name, delivery_fee_etb FROM delivery_orgs
+       WHERE is_active = TRUE AND (cardinality($1::text[]) = 0 OR id = ANY($1::text[]))
+       ORDER BY name`,
+      [ids],
+    );
+    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb })) };
+  });
+
+  app.patch('/v1/food/delivery/org/fee', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...deliveryOwnerStaff]);
+    const body = z.object({ deliveryFeeEtb: z.number().int().min(0).max(100000) }).parse(req.body ?? {});
+    const org = await requireDeliveryOrg(user.sub, user.roles) as { id: string };
+    const result = await pool.query(
+      'UPDATE delivery_orgs SET delivery_fee_etb = $2 WHERE id = $1 RETURNING *',
+      [org.id, body.deliveryFeeEtb],
+    );
+    return mapOrg(result.rows[0]);
   });
 
   app.patch('/v1/food/merchant/delivery-partners', async (req) => {
@@ -602,8 +634,8 @@ export function registerPartnerRoutes(
        JOIN merchants merchant ON merchant.id = o.merchant_id
        JOIN delivery_org_members m ON m.rider_user_id = o.rider_id
        WHERE m.org_id = $1 AND merchant.self_delivery = FALSE
-         AND (jsonb_array_length(merchant.delivery_org_ids) = 0
-              OR merchant.delivery_org_ids ? $1)
+         AND (o.delivery_org_id = $1 OR (o.delivery_org_id IS NULL AND
+           (jsonb_array_length(merchant.delivery_org_ids) = 0 OR merchant.delivery_org_ids ? $1)))
          AND o.status IN ('ready','pickedUp','onTheWay')
        ORDER BY o.created_at DESC`,
       [org.id],
@@ -623,8 +655,8 @@ export function registerPartnerRoutes(
        JOIN merchants merchant ON merchant.id = o.merchant_id
        JOIN delivery_org_members m ON m.rider_user_id = o.rider_id
        WHERE m.org_id = $1 AND merchant.self_delivery = FALSE
-         AND (jsonb_array_length(merchant.delivery_org_ids) = 0
-              OR merchant.delivery_org_ids ? $1)
+         AND (o.delivery_org_id = $1 OR (o.delivery_org_id IS NULL AND
+           (jsonb_array_length(merchant.delivery_org_ids) = 0 OR merchant.delivery_org_ids ? $1)))
          AND (
            o.status IN ('pickedUp','onTheWay')
            OR (o.status IN ('delivered','cancelled')
@@ -912,8 +944,8 @@ export async function listAvailableJobsForRider(
            SELECT 1 FROM delivery_org_members dm
            JOIN delivery_orgs d ON d.id = dm.org_id AND d.is_active = TRUE
            WHERE dm.rider_user_id = $1
-             AND (jsonb_array_length(m.delivery_org_ids) = 0
-                  OR m.delivery_org_ids ? dm.org_id)
+             AND (o.delivery_org_id = dm.org_id OR (o.delivery_org_id IS NULL AND
+                  (jsonb_array_length(m.delivery_org_ids) = 0 OR m.delivery_org_ids ? dm.org_id)))
          ))
        )
      ORDER BY o.created_at ASC, o.id ASC LIMIT $${params.length}`,
@@ -934,7 +966,7 @@ export async function assertRiderCanClaim(
   riderUserId: string,
 ): Promise<void> {
   const res = await pool.query(
-    `SELECT m.self_delivery, m.id AS merchant_id, m.delivery_org_ids
+    `SELECT m.self_delivery, m.id AS merchant_id, m.delivery_org_ids, o.delivery_org_id
      FROM orders o
      JOIN merchants m ON m.id = o.merchant_id
      WHERE o.id = $1`,
@@ -959,9 +991,10 @@ export async function assertRiderCanClaim(
       `SELECT 1 FROM delivery_org_members dm
        JOIN delivery_orgs d ON d.id = dm.org_id AND d.is_active = TRUE
        WHERE dm.rider_user_id = $2
-         AND (jsonb_array_length($3::jsonb) = 0 OR $3::jsonb ? dm.org_id)
+         AND ( $4::text = dm.org_id OR ($4::text IS NULL AND
+               (jsonb_array_length($3::jsonb) = 0 OR $3::jsonb ? dm.org_id)))
        LIMIT 1`,
-      [orderId, riderUserId, JSON.stringify(res.rows[0].delivery_org_ids ?? [])],
+      [orderId, riderUserId, JSON.stringify(res.rows[0].delivery_org_ids ?? []), res.rows[0].delivery_org_id],
     );
     if (!allowed.rowCount) {
       throw new AppError('This order is not assigned to your delivery company', 403, 'delivery_company_not_selected');

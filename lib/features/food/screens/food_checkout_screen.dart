@@ -35,6 +35,9 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
   String _subcity = 'Bole';
   String? _selectedPlaceId;
   List<SavedPlace> _places = const [];
+  List<DeliveryOrg> _deliveryOptions = const [];
+  String? _selectedDeliveryOrgId;
+  bool _loadingDeliveryOptions = false;
   bool _submitting = false;
   bool _savingPlace = false;
 
@@ -45,17 +48,38 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
     _label = TextEditingController(text: l10n.foodHomeLabel);
     _details = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadPlaces());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDeliveryOptions());
     final pin = ref.read(foodCoverageSubcityProvider);
     if (pin != null) _subcity = pin;
   }
 
   Future<void> _loadPlaces() async {
     try {
-      final places =
-          await ref.read(foodRepositoryProvider).refreshPlaces();
+      final places = await ref.read(foodRepositoryProvider).refreshPlaces();
       if (!mounted) return;
       setState(() => _places = places);
     } catch (_) {}
+  }
+
+  Future<void> _loadDeliveryOptions() async {
+    final merchantId = ref.read(foodCartProvider).merchantId;
+    if (merchantId == null) return;
+    setState(() => _loadingDeliveryOptions = true);
+    try {
+      final options = await ref
+          .read(foodRepositoryProvider)
+          .getDeliveryOptions(merchantId);
+      if (!mounted) return;
+      setState(() {
+        _deliveryOptions = options;
+        _selectedDeliveryOrgId = options.length == 1 ? options.single.id : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _loadingDeliveryOptions = false);
+    }
   }
 
   @override
@@ -79,7 +103,9 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
     setState(() => _savingPlace = true);
     try {
       final saveL10n = AppLocalizations.of(context)!;
-      final place = await ref.read(foodRepositoryProvider).savePlace(
+      final place = await ref
+          .read(foodRepositoryProvider)
+          .savePlace(
             label: _label.text.trim().isEmpty
                 ? saveL10n.foodSavedLabel
                 : _label.text.trim(),
@@ -96,9 +122,8 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
       );
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _savingPlace = false);
@@ -112,6 +137,12 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
         ? null
         : ref.read(foodMerchantProvider(cart.merchantId!));
     if (userId == null || merchant == null) return;
+    if (!merchant.selfDelivery && _selectedDeliveryOrgId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a delivery company.')),
+      );
+      return;
+    }
 
     if (!merchant.covers(_subcity)) {
       final snackL10n = AppLocalizations.of(context)!;
@@ -127,7 +158,9 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
 
     setState(() => _submitting = true);
     try {
-      final order = await ref.read(foodRepositoryProvider).placeOrder(
+      final order = await ref
+          .read(foodRepositoryProvider)
+          .placeOrder(
             customerId: userId,
             address: DeliveryAddress(
               label: _label.text.trim().isEmpty
@@ -137,14 +170,16 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
               details: _details.text.trim(),
             ),
             notes: _notes.text,
+            deliveryOrgId: merchant.selfDelivery
+                ? null
+                : _selectedDeliveryOrgId,
           );
       if (!mounted) return;
       context.go('${AppRoutes.foodOrders}/${order.id}');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -157,7 +192,15 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
     final merchant = cart.merchantId == null
         ? null
         : ref.watch(foodMerchantProvider(cart.merchantId!));
-    final fee = merchant?.deliveryFeeEtb ?? 0;
+    DeliveryOrg? selectedOrg;
+    for (final option in _deliveryOptions) {
+      if (option.id == _selectedDeliveryOrgId) selectedOrg = option;
+    }
+    final fee = merchant == null
+        ? 0
+        : merchant.selfDelivery
+        ? merchant.deliveryFeeEtb
+        : selectedOrg?.deliveryFeeEtb ?? 0;
 
     final l10n = AppLocalizations.of(context)!;
 
@@ -255,9 +298,7 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
           TextField(
             controller: _notes,
             style: const TextStyle(color: MaekelColors.ink),
-            decoration: InputDecoration(
-              labelText: l10n.foodNotesRider,
-            ),
+            decoration: InputDecoration(labelText: l10n.foodNotesRider),
           ),
           const SizedBox(height: 16),
           Text(
@@ -265,15 +306,39 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
+          if (merchant != null && !merchant.selfDelivery) ...[
+            Text(
+              'DELIVERY COMPANY',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 8),
+            if (_loadingDeliveryOptions)
+              const LinearProgressIndicator()
+            else if (_deliveryOptions.isEmpty)
+              const Text(
+                'No delivery companies are available for this restaurant.',
+              )
+            else
+              for (final option in _deliveryOptions)
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: option.id,
+                  groupValue: _selectedDeliveryOrgId,
+                  onChanged: (value) =>
+                      setState(() => _selectedDeliveryOrgId = value),
+                  title: Text(option.name),
+                  subtitle: Text('${option.deliveryFeeEtb} ETB delivery fee'),
+                ),
+          ],
+          const SizedBox(height: 8),
           Text(
             l10n.foodCheckoutSummary(
               cart.subtotalEtb,
               fee,
               cart.subtotalEtb + fee,
             ),
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: MaekelColors.food,
-                ),
+            style: Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: MaekelColors.food),
           ),
           const SizedBox(height: 24),
           FilledButton(
@@ -281,7 +346,15 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
               backgroundColor: MaekelColors.food,
               foregroundColor: MaekelColors.ink,
             ),
-            onPressed: _submitting ? null : _place,
+            onPressed:
+                _submitting ||
+                    (merchant != null &&
+                        !merchant.selfDelivery &&
+                        (_loadingDeliveryOptions ||
+                            _deliveryOptions.isEmpty ||
+                            _selectedDeliveryOrgId == null))
+                ? null
+                : _place,
             child: _submitting
                 ? const SizedBox(
                     width: 22,

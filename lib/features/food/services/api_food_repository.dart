@@ -408,6 +408,7 @@ class ApiFoodRepository implements FoodRepository {
     required String customerId,
     required DeliveryAddress address,
     required String notes,
+    String? deliveryOrgId,
   }) async {
     final raw = await _client.post(
       '/v1/food/orders',
@@ -419,6 +420,7 @@ class ApiFoodRepository implements FoodRepository {
           'details': address.details,
         },
         'notes': notes,
+        if (deliveryOrgId != null) 'deliveryOrgId': deliveryOrgId,
       },
     ) as Map<String, dynamic>;
     final order = _parseOrder(raw);
@@ -1180,9 +1182,45 @@ class ApiFoodRepository implements FoodRepository {
             id: item['id'] as String,
             name: item['name'] as String,
             ownerUserId: '',
+            deliveryFeeEtb: (item['deliveryFeeEtb'] as num?)?.toInt() ?? 70,
           ),
         )
         .toList();
+  }
+
+  @override
+  Future<List<DeliveryOrg>> getDeliveryOptions(String merchantId) async {
+    final raw = await _client.get(
+      '/v1/food/merchants/$merchantId/delivery-options',
+      auth: true,
+    );
+    return ((raw as Map)['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(
+          (item) => DeliveryOrg(
+            id: item['id'] as String,
+            name: item['name'] as String,
+            ownerUserId: '',
+            deliveryFeeEtb: (item['deliveryFeeEtb'] as num).toInt(),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<DeliveryOrg> setDeliveryFee(int deliveryFeeEtb) async {
+    final raw = await _client.patch(
+      '/v1/food/delivery/org/fee',
+      auth: true,
+      body: {'deliveryFeeEtb': deliveryFeeEtb},
+    ) as Map<String, dynamic>;
+    return DeliveryOrg(
+      id: raw['id'] as String,
+      name: raw['name'] as String,
+      ownerUserId: raw['ownerUserId'] as String,
+      ownerPhone: raw['ownerPhone'] as String?,
+      deliveryFeeEtb: (raw['deliveryFeeEtb'] as num).toInt(),
+    );
   }
 
   @override
@@ -1245,6 +1283,7 @@ class ApiFoodRepository implements FoodRepository {
       ownerUserId: raw['ownerUserId'] as String,
       ownerPhone: raw['ownerPhone'] as String?,
       isActive: raw['isActive'] as bool? ?? true,
+      deliveryFeeEtb: (raw['deliveryFeeEtb'] as num?)?.toInt() ?? 70,
     );
   }
 
@@ -1530,6 +1569,7 @@ class ApiFoodRepository implements FoodRepository {
           ? null
           : DateTime.parse(j['cancelledAt'].toString()),
       riderId: j['riderId'] as String?,
+      deliveryOrgId: j['deliveryOrgId'] as String?,
       rejectReason: j['rejectReason'] as String?,
       customerPhone: j['customerPhone'] as String?,
       pickupMerchant: j['pickupMerchant'] == null

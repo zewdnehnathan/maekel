@@ -25,6 +25,7 @@ abstract class FoodRepository {
     required String customerId,
     required DeliveryAddress address,
     required String notes,
+    String? deliveryOrgId,
   });
   Future<FoodOrder> cancelOrder(String orderId);
   Future<FoodOrder> completeWithOtp({
@@ -124,6 +125,8 @@ abstract class FoodRepository {
 
   Future<FoodMerchant> setSelfDelivery(bool enabled);
   Future<List<DeliveryOrg>> getDeliveryPartners();
+  Future<List<DeliveryOrg>> getDeliveryOptions(String merchantId);
+  Future<DeliveryOrg> setDeliveryFee(int deliveryFeeEtb);
   Future<FoodMerchant> setMerchantDeliveryPartners(List<String> deliveryOrgIds);
   Future<List<DeliveryMember>> getMerchantRiders();
   Future<DeliveryMember> addMerchantRider(String phone);
@@ -304,6 +307,7 @@ class InMemoryFoodRepository implements FoodRepository {
     required String customerId,
     required DeliveryAddress address,
     required String notes,
+    String? deliveryOrgId,
   }) async {
     if (_cart.isEmpty || _cart.merchantId == null) {
       throw StateError('Cart is empty');
@@ -327,6 +331,7 @@ class InMemoryFoodRepository implements FoodRepository {
       notes: notes.trim(),
       subtotalEtb: _cart.subtotalEtb,
       deliveryFeeEtb: merchant.deliveryFeeEtb,
+      deliveryOrgId: deliveryOrgId,
       paymentMethod: PaymentMethod.cashOnDelivery,
       status: OrderStatus.placed,
       deliveryOtp: otp,
@@ -760,8 +765,25 @@ class InMemoryFoodRepository implements FoodRepository {
 
   @override
   Future<List<DeliveryOrg>> getDeliveryPartners() async => const [
-    DeliveryOrg(id: 'local-org', name: 'Local fleet', ownerUserId: 'local'),
+    DeliveryOrg(
+      id: 'local-org',
+      name: 'Local fleet',
+      ownerUserId: 'local',
+      deliveryFeeEtb: 70,
+    ),
   ];
+
+  @override
+  Future<List<DeliveryOrg>> getDeliveryOptions(String merchantId) async =>
+      getDeliveryPartners();
+
+  @override
+  Future<DeliveryOrg> setDeliveryFee(int deliveryFeeEtb) async => DeliveryOrg(
+    id: 'local-org',
+    name: 'Local fleet',
+    ownerUserId: 'local',
+    deliveryFeeEtb: deliveryFeeEtb,
+  );
 
   @override
   Future<FoodMerchant> setMerchantDeliveryPartners(
