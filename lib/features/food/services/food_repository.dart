@@ -42,13 +42,25 @@ abstract class FoodRepository {
     required String label,
     required String subcity,
     required String details,
+    double? latitude,
+    double? longitude,
   });
   Future<void> deletePlace(String id);
+  Future<FoodDeliveryQuote> getDeliveryQuote({
+    required String merchantId,
+    required String deliveryOrgId,
+    required double deliveryLat,
+    required double deliveryLng,
+  });
 
   Future<FoodMerchant?> getMyMerchant();
   Future<List<FoodMerchant>> getClaimableMerchants();
   Future<FoodMerchant> claimMerchant(String merchantId);
   Future<FoodMerchant> setMerchantOpen(bool isOpen);
+  Future<FoodMerchant> setMerchantPickupLocation({
+    required double latitude,
+    required double longitude,
+  });
   Future<List<FoodOrder>> getMerchantOrders();
   Future<List<MenuItem>> getMerchantMenu();
   Future<String> uploadDishPhoto({
@@ -423,12 +435,16 @@ class InMemoryFoodRepository implements FoodRepository {
     required String label,
     required String subcity,
     required String details,
+    double? latitude,
+    double? longitude,
   }) async {
     final place = SavedPlace(
       id: _id('plc'),
       label: label,
       subcity: subcity,
       details: details,
+      latitude: latitude,
+      longitude: longitude,
     );
     _places.insert(0, place);
     _notify();
@@ -439,6 +455,41 @@ class InMemoryFoodRepository implements FoodRepository {
   Future<void> deletePlace(String id) async {
     _places.removeWhere((p) => p.id == id);
     _notify();
+  }
+
+  @override
+  Future<FoodDeliveryQuote> getDeliveryQuote({
+    required String merchantId,
+    required String deliveryOrgId,
+    required double deliveryLat,
+    required double deliveryLng,
+  }) async {
+    final merchant = getMerchant(merchantId);
+    if (merchant?.pickupLat == null || merchant?.pickupLng == null) {
+      throw StateError('Restaurant pickup pin has not been set');
+    }
+    final meters = _distanceMeters(
+      merchant!.pickupLat!,
+      merchant.pickupLng!,
+      deliveryLat,
+      deliveryLng,
+    );
+    const rate = 70;
+    return FoodDeliveryQuote(
+      distanceKm: meters / 1000,
+      rateEtbPerKm: rate,
+      feeEtb: (rate * meters / 1000).ceil(),
+    );
+  }
+
+  double _distanceMeters(double lat1, double lng1, double lat2, double lng2) {
+    const radius = 6371000.0;
+    final dLat = (lat2 - lat1) * pi / 180;
+    final dLng = (lng2 - lng1) * pi / 180;
+    final a =
+        pow(sin(dLat / 2), 2) +
+        cos(lat1 * pi / 180) * cos(lat2 * pi / 180) * pow(sin(dLng / 2), 2);
+    return radius * 2 * atan2(sqrt(a), sqrt(1 - a));
   }
 
   @override
@@ -470,6 +521,20 @@ class InMemoryFoodRepository implements FoodRepository {
     _merchants[idx] = _merchants[idx].copyWith(isOpen: isOpen);
     _notify();
     return _merchants[idx];
+  }
+
+  @override
+  Future<FoodMerchant> setMerchantPickupLocation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    if (_merchants.isEmpty) throw StateError('No merchant');
+    _merchants[0] = _merchants[0].copyWith(
+      pickupLat: latitude,
+      pickupLng: longitude,
+    );
+    _notify();
+    return _merchants[0];
   }
 
   @override

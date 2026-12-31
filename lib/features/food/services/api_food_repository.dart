@@ -418,6 +418,8 @@ class ApiFoodRepository implements FoodRepository {
           'label': address.label,
           'subcity': address.subcity,
           'details': address.details,
+          if (address.latitude != null) 'latitude': address.latitude,
+          if (address.longitude != null) 'longitude': address.longitude,
         },
         'notes': notes,
         if (deliveryOrgId != null) 'deliveryOrgId': deliveryOrgId,
@@ -483,11 +485,19 @@ class ApiFoodRepository implements FoodRepository {
     required String label,
     required String subcity,
     required String details,
+    double? latitude,
+    double? longitude,
   }) async {
     final raw = await _client.post(
       '/v1/food/places',
       auth: true,
-      body: {'label': label, 'subcity': subcity, 'details': details},
+      body: {
+        'label': label,
+        'subcity': subcity,
+        'details': details,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      },
     ) as Map<String, dynamic>;
     final place = _parsePlace(raw);
     _places.insert(0, place);
@@ -500,6 +510,31 @@ class ApiFoodRepository implements FoodRepository {
     await _client.delete('/v1/food/places/$id', auth: true);
     _places.removeWhere((p) => p.id == id);
     _notify();
+  }
+
+  @override
+  Future<FoodDeliveryQuote> getDeliveryQuote({
+    required String merchantId,
+    required String deliveryOrgId,
+    required double deliveryLat,
+    required double deliveryLng,
+  }) async {
+    final raw = await _client.post(
+      '/v1/food/delivery/quote',
+      auth: true,
+      body: {
+        'merchantId': merchantId,
+        'deliveryOrgId': deliveryOrgId,
+        'deliveryLat': deliveryLat,
+        'deliveryLng': deliveryLng,
+      },
+    ) as Map<String, dynamic>;
+    return FoodDeliveryQuote(
+      distanceKm: (raw['distanceKm'] as num).toDouble(),
+      rateEtbPerKm: (raw['rateEtbPerKm'] as num).toInt(),
+      feeEtb: (raw['feeEtb'] as num).toInt(),
+      distanceMethod: raw['distanceMethod'] as String? ?? 'straight_line',
+    );
   }
 
   @override
@@ -550,6 +585,23 @@ class ApiFoodRepository implements FoodRepository {
     final merchant = _parseMerchant(raw);
     final idx = _merchants.indexWhere((m) => m.id == merchant.id);
     if (idx >= 0) _merchants[idx] = merchant;
+    _notify();
+    return merchant;
+  }
+
+  @override
+  Future<FoodMerchant> setMerchantPickupLocation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final raw = await _client.patch(
+      '/v1/food/merchant/pickup-location',
+      auth: true,
+      body: {'latitude': latitude, 'longitude': longitude},
+    ) as Map<String, dynamic>;
+    final merchant = _parseMerchant(raw);
+    final index = _merchants.indexWhere((item) => item.id == merchant.id);
+    if (index >= 0) _merchants[index] = merchant;
     _notify();
     return merchant;
   }
@@ -1476,6 +1528,8 @@ class ApiFoodRepository implements FoodRepository {
       label: j['label'] as String,
       subcity: j['subcity'] as String,
       details: j['details'] as String,
+      latitude: (j['latitude'] as num?)?.toDouble(),
+      longitude: (j['longitude'] as num?)?.toDouble(),
     );
   }
 
@@ -1502,6 +1556,8 @@ class ApiFoodRepository implements FoodRepository {
       selfDelivery: j['selfDelivery'] as bool? ?? false,
       coverageSubcities: coverage,
       deliveryOrgIds: (j['deliveryOrgIds'] as List? ?? const []).cast<String>(),
+      pickupLat: (j['pickupLat'] as num?)?.toDouble(),
+      pickupLng: (j['pickupLng'] as num?)?.toDouble(),
     );
   }
 
@@ -1584,6 +1640,8 @@ class ApiFoodRepository implements FoodRepository {
         label: addressRaw['label'] as String,
         subcity: addressRaw['subcity'] as String,
         details: addressRaw['details'] as String,
+        latitude: (addressRaw['latitude'] as num?)?.toDouble(),
+        longitude: (addressRaw['longitude'] as num?)?.toDouble(),
       ),
       notes: (j['notes'] as String?) ?? '',
       subtotalEtb: (j['subtotalEtb'] as num).toInt(),
@@ -1597,6 +1655,7 @@ class ApiFoodRepository implements FoodRepository {
           : DateTime.parse(j['cancelledAt'].toString()),
       riderId: j['riderId'] as String?,
       deliveryOrgId: j['deliveryOrgId'] as String?,
+      deliveryDistanceKm: (j['deliveryDistanceKm'] as num?)?.toDouble(),
       rejectReason: j['rejectReason'] as String?,
       customerPhone: j['customerPhone'] as String?,
       pickupMerchant: j['pickupMerchant'] == null

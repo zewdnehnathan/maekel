@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 
 const opsStaff = ['food_ops', 'platform_admin'] as const;
+const merchantStaff = ['food_merchant', 'food_ops', 'platform_admin'] as const;
 const deliveryOwnerStaff = [
   'food_delivery_merchant',
   'food_ops',
@@ -124,6 +125,47 @@ function mapOrg(row: Record<string, unknown>) {
     deliveryFeeEtb: row.delivery_fee_etb,
     createdAt: row.created_at,
   };
+}
+
+export async function deliveryDistanceEstimate(
+  pickupLat: number,
+  pickupLng: number,
+  deliveryLat: number,
+  deliveryLng: number,
+): Promise<{ distanceKm: number; method: 'road' | 'straight_line' }> {
+  const base = (process.env.FOOD_ROUTING_URL ?? process.env.RIDE_ROUTING_URL)?.replace(/\/+$/, '');
+  if (base) {
+    try {
+      const routeUrl = `${base}/route/v1/driving/${pickupLng},${pickupLat};${deliveryLng},${deliveryLat}?overview=false`;
+      const response = await fetch(routeUrl, { signal: AbortSignal.timeout(4500), redirect: 'error' });
+      if (!response.ok) throw new Error('Routing request failed');
+      const route = z.object({
+        code: z.literal('Ok'),
+        routes: z.array(z.object({ distance: z.number().positive() })).min(1),
+      }).parse(await response.json()).routes[0];
+      return { distanceKm: route.distance / 1000, method: 'road' };
+    } catch {
+      throw new AppError('Road distance is temporarily unavailable. Please retry.', 503, 'routing_unavailable');
+    }
+  }
+  const radians = Math.PI / 180;
+  const dLat = (deliveryLat - pickupLat) * radians;
+  const dLng = (deliveryLng - pickupLng) * radians;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(pickupLat * radians) * Math.cos(deliveryLat * radians) * Math.sin(dLng / 2) ** 2;
+  return {
+    distanceKm: 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)),
+    method: 'straight_line',
+  };
+}
+
+export async function deliveryDistanceKm(
+  pickupLat: number,
+  pickupLng: number,
+  deliveryLat: number,
+  deliveryLng: number,
+): Promise<number> {
+  return (await deliveryDistanceEstimate(pickupLat, pickupLng, deliveryLat, deliveryLng)).distanceKm;
 }
 
 function mapReport(row: Record<string, unknown>) {
@@ -606,6 +648,56 @@ export function registerPartnerRoutes(
       [owned.rows[0].id, JSON.stringify(ids)],
     );
     return mapMerchant(res.rows[0]);
+  });
+
+  app.patch('/v1/food/merchant/pickup-location', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...merchantStaff]);
+    const body = z.object({
+      latitude: z.number().min(8.83).max(9.15),
+      longitude: z.number().min(38.62).max(39.0),
+    }).parse(req.body ?? {});
+    const result = await pool.query(
+      `UPDATE merchants SET pickup_lat = $2, pickup_lng = $3
+       WHERE owner_user_id = $1 RETURNING *`,
+      [user.sub, body.latitude, body.longitude],
+    );
+    if (!result.rowCount) throw new AppError('No restaurant linked', 403, 'no_merchant');
+    return mapMerchant(result.rows[0]);
+  });
+
+  app.post('/v1/food/delivery/quote', async (req) => {
+    requireAuth(req);
+    const body = z.object({
+      merchantId: z.string().min(1),
+      deliveryOrgId: z.string().min(1),
+      deliveryLat: z.number().min(8.83).max(9.15),
+      deliveryLng: z.number().min(38.62).max(39.0),
+    }).parse(req.body ?? {});
+    const merchantRes = await pool.query('SELECT * FROM merchants WHERE id = $1', [body.merchantId]);
+    if (!merchantRes.rowCount) throw new AppError('Merchant not found', 404, 'not_found');
+    const merchant = merchantRes.rows[0];
+    if (merchant.self_delivery) throw new AppError('Restaurant uses self-delivery', 400, 'self_delivery');
+    if (merchant.pickup_lat == null || merchant.pickup_lng == null) {
+      throw new AppError('This restaurant has not set its pickup location yet', 409, 'merchant_location_missing');
+    }
+    const ids = (merchant.delivery_org_ids ?? []) as string[];
+    const orgRes = await pool.query(
+      `SELECT id, delivery_fee_etb FROM delivery_orgs
+       WHERE id = $1 AND is_active = TRUE AND (cardinality($2::text[]) = 0 OR id = ANY($2::text[]))`,
+      [body.deliveryOrgId, ids],
+    );
+    if (!orgRes.rowCount) throw new AppError('Delivery company is not available for this restaurant', 400, 'invalid_delivery_org');
+    const distance = await deliveryDistanceEstimate(
+      Number(merchant.pickup_lat), Number(merchant.pickup_lng), body.deliveryLat, body.deliveryLng,
+    );
+    const rateEtbPerKm = orgRes.rows[0].delivery_fee_etb as number;
+    return {
+      distanceKm: Number(distance.distanceKm.toFixed(2)),
+      distanceMethod: distance.method,
+      rateEtbPerKm,
+      feeEtb: Math.ceil(rateEtbPerKm * distance.distanceKm),
+    };
   });
 
   app.get('/v1/food/delivery/members', async (req) => {

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
@@ -7,6 +10,7 @@ import '../../../app/theme.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/food_shell.dart';
+import '../components/food_location_picker.dart';
 import '../models/food_models.dart';
 import '../providers/food_providers.dart';
 import '../../../core/locale/place_l10n.dart';
@@ -37,6 +41,11 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
   List<SavedPlace> _places = const [];
   List<DeliveryOrg> _deliveryOptions = const [];
   String? _selectedDeliveryOrgId;
+  LatLng? _deliveryPoint;
+  FoodDeliveryQuote? _deliveryQuote;
+  String? _quoteError;
+  bool _loadingQuote = false;
+  int _quoteVersion = 0;
   bool _loadingDeliveryOptions = false;
   bool _submitting = false;
   bool _savingPlace = false;
@@ -74,6 +83,9 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
         _deliveryOptions = options;
         _selectedDeliveryOrgId = options.length == 1 ? options.single.id : null;
       });
+      if (_deliveryPoint != null && _selectedDeliveryOrgId != null) {
+        unawaited(_refreshDeliveryQuote());
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -96,7 +108,78 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
       _label.text = place.label;
       _subcity = place.subcity;
       _details.text = place.details;
+      _deliveryPoint = place.latitude == null || place.longitude == null
+          ? null
+          : LatLng(place.latitude!, place.longitude!);
+      _deliveryQuote = null;
     });
+    unawaited(_refreshDeliveryQuote());
+  }
+
+  Future<void> _chooseDeliveryPoint() async {
+    final point = await showDialog<LatLng>(
+      context: context,
+      builder: (_) => FoodLocationPickerDialog(initialPoint: _deliveryPoint),
+    );
+    if (!mounted || point == null) return;
+    setState(() {
+      _deliveryPoint = point;
+      _deliveryQuote = null;
+      _quoteError = null;
+    });
+    await _refreshDeliveryQuote();
+  }
+
+  Future<void> _selectDeliveryOrg(String? id) async {
+    setState(() {
+      _selectedDeliveryOrgId = id;
+      _deliveryQuote = null;
+      _quoteError = null;
+    });
+    await _refreshDeliveryQuote();
+  }
+
+  Future<void> _refreshDeliveryQuote() async {
+    final version = ++_quoteVersion;
+    final merchantId = ref.read(foodCartProvider).merchantId;
+    final point = _deliveryPoint;
+    final orgId = _selectedDeliveryOrgId;
+    if (merchantId == null || point == null || orgId == null) {
+      if (mounted) {
+        setState(() {
+          _deliveryQuote = null;
+          _loadingQuote = false;
+          _quoteError = null;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _loadingQuote = true;
+      _quoteError = null;
+    });
+    try {
+      final quote = await ref
+          .read(foodRepositoryProvider)
+          .getDeliveryQuote(
+            merchantId: merchantId,
+            deliveryOrgId: orgId,
+            deliveryLat: point.latitude,
+            deliveryLng: point.longitude,
+          );
+      if (!mounted || version != _quoteVersion) return;
+      setState(() => _deliveryQuote = quote);
+    } catch (e) {
+      if (!mounted || version != _quoteVersion) return;
+      setState(() {
+        _deliveryQuote = null;
+        _quoteError = '$e';
+      });
+    } finally {
+      if (mounted && version == _quoteVersion) {
+        setState(() => _loadingQuote = false);
+      }
+    }
   }
 
   Future<void> _saveCurrentPlace() async {
@@ -111,6 +194,8 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
                 : _label.text.trim(),
             subcity: _subcity,
             details: _details.text.trim(),
+            latitude: _deliveryPoint?.latitude,
+            longitude: _deliveryPoint?.longitude,
           );
       if (!mounted) return;
       setState(() {
@@ -143,6 +228,13 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
       );
       return;
     }
+    if (!merchant.selfDelivery && _deliveryPoint == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Set a delivery location on the map.')),
+      );
+      return;
+    }
+    if (!merchant.selfDelivery && _deliveryQuote == null) return;
 
     if (!merchant.covers(_subcity)) {
       final snackL10n = AppLocalizations.of(context)!;
@@ -168,6 +260,8 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
                   : _label.text.trim(),
               subcity: _subcity,
               details: _details.text.trim(),
+              latitude: _deliveryPoint?.latitude,
+              longitude: _deliveryPoint?.longitude,
             ),
             notes: _notes.text,
             deliveryOrgId: merchant.selfDelivery
@@ -192,15 +286,11 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
     final merchant = cart.merchantId == null
         ? null
         : ref.watch(foodMerchantProvider(cart.merchantId!));
-    DeliveryOrg? selectedOrg;
-    for (final option in _deliveryOptions) {
-      if (option.id == _selectedDeliveryOrgId) selectedOrg = option;
-    }
     final fee = merchant == null
         ? 0
         : merchant.selfDelivery
         ? merchant.deliveryFeeEtb
-        : selectedOrg?.deliveryFeeEtb ?? 0;
+        : _deliveryQuote?.feeEtb ?? 0;
 
     final l10n = AppLocalizations.of(context)!;
 
@@ -283,6 +373,26 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
             style: const TextStyle(color: MaekelColors.ink),
             decoration: InputDecoration(labelText: l10n.foodAddressDetails),
           ),
+          if (merchant != null && !merchant.selfDelivery) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _chooseDeliveryPoint,
+                icon: const Icon(Icons.place_outlined),
+                label: Text(
+                  _deliveryPoint == null
+                      ? 'Pin delivery location'
+                      : 'Change delivery location',
+                ),
+              ),
+            ),
+            if (_deliveryPoint != null)
+              Text(
+                'Delivery pin: ${_deliveryPoint!.latitude.toStringAsFixed(5)}, ${_deliveryPoint!.longitude.toStringAsFixed(5)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -324,14 +434,27 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
                   contentPadding: EdgeInsets.zero,
                   value: option.id,
                   groupValue: _selectedDeliveryOrgId,
-                  onChanged: (value) =>
-                      setState(() => _selectedDeliveryOrgId = value),
+                  onChanged: _selectDeliveryOrg,
                   title: Text(option.name),
                   subtitle: Text(
                     '${option.deliveryFeeEtb} ETB/km · ${option.riderCount} riders',
                   ),
                 ),
           ],
+          if (_loadingQuote) const LinearProgressIndicator(),
+          if (_quoteError != null)
+            Text(
+              _quoteError!,
+              style: const TextStyle(color: MaekelColors.danger),
+            ),
+          if (_deliveryQuote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${_deliveryQuote!.distanceMethod == 'road' ? 'Road distance' : 'Straight-line estimate'}: ${_deliveryQuote!.distanceKm.toStringAsFixed(2)} km · ${_deliveryQuote!.rateEtbPerKm} ETB/km',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           const SizedBox(height: 8),
           Text(
             l10n.foodCheckoutSummary(
@@ -353,8 +476,11 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
                     (merchant != null &&
                         !merchant.selfDelivery &&
                         (_loadingDeliveryOptions ||
+                            _loadingQuote ||
                             _deliveryOptions.isEmpty ||
-                            _selectedDeliveryOrgId == null))
+                            _selectedDeliveryOrgId == null ||
+                            _deliveryPoint == null ||
+                            _deliveryQuote == null))
                 ? null
                 : _place,
             child: _submitting

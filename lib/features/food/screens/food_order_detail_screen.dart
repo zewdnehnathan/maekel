@@ -63,126 +63,130 @@ class _FoodOrderDetailScreenState extends ConsumerState<FoodOrderDetailScreen> {
       child: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          GlassPanel(
-            accent: MaekelColors.food,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  order.status.localized(l10n).toUpperCase(),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: MaekelColors.food,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  merchant?.name ?? l10n.foodMerchantTitle,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${localizedPlace(AppLocalizations.of(context)!, order.address.subcity)} · ${order.address.details}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.foodTotalCod(order.grandTotalEtb),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: MaekelColors.food,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            l10n.foodItems.toUpperCase(),
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-          const SizedBox(height: 8),
-          ...order.lines.map(
-            (l) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                l10n.foodOrderLine(l.quantity, l.item.name, l.lineTotal),
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          GlassPanel(
-            accent: MaekelColors.amber,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.foodDeliveryOtp,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  order.deliveryOtp,
-                  style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                        letterSpacing: 6,
-                        color: MaekelColors.amber,
-                        fontSize: 36,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.foodDeliveryOtpHint,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (order.canCancel)
-            OutlinedButton(
-              onPressed: () async {
-                try {
-                  await ref
-                      .read(foodRepositoryProvider)
-                      .cancelOrder(order.id);
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('$e')),
-                    );
-                  }
-                }
-              },
-              child: Text(l10n.foodCancelOrder),
-            )
-          else if (order.status != OrderStatus.delivered &&
-              order.status != OrderStatus.cancelled)
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
             GlassPanel(
-              accent: MaekelColors.danger,
-              child: Text(
-                l10n.foodCannotCancel,
-                style: Theme.of(context).textTheme.bodyMedium,
+              accent: MaekelColors.food,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    order.status.localized(l10n).toUpperCase(),
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: MaekelColors.food),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    merchant?.name ?? l10n.foodMerchantTitle,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${localizedPlace(AppLocalizations.of(context)!, order.address.subcity)} · ${order.address.details}',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.foodTotalCod(order.grandTotalEtb),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: MaekelColors.food),
+                  ),
+                  if (order.deliveryDistanceKm != null)
+                    Text(
+                      'Delivery distance: ${order.deliveryDistanceKm!.toStringAsFixed(2)} km',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
             ),
-          if (ref.watch(authProvider).session?.isFoodOps == true) ...[
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: order.status == OrderStatus.delivered ||
-                      order.status == OrderStatus.cancelled
-                  ? null
-                  : () =>
-                      ref.read(foodRepositoryProvider).advanceOrder(order.id),
-              child: Text(
-                order.status == OrderStatus.onTheWay
-                    ? AppLocalizations.of(context)!.foodOpsMarkDelivered
-                    : AppLocalizations.of(context)!.foodOpsForceAdvance,
+            const SizedBox(height: 14),
+            Text(
+              l10n.foodItems.toUpperCase(),
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 8),
+            ...order.lines.map(
+              (l) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  l10n.foodOrderLine(l.quantity, l.item.name, l.lineTotal),
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
               ),
             ),
+            const SizedBox(height: 16),
+            GlassPanel(
+              accent: MaekelColors.amber,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.foodDeliveryOtp,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    order.deliveryOtp,
+                    style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                      letterSpacing: 6,
+                      color: MaekelColors.amber,
+                      fontSize: 36,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.foodDeliveryOtpHint,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (order.canCancel)
+              OutlinedButton(
+                onPressed: () async {
+                  try {
+                    await ref
+                        .read(foodRepositoryProvider)
+                        .cancelOrder(order.id);
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text('$e')));
+                    }
+                  }
+                },
+                child: Text(l10n.foodCancelOrder),
+              )
+            else if (order.status != OrderStatus.delivered &&
+                order.status != OrderStatus.cancelled)
+              GlassPanel(
+                accent: MaekelColors.danger,
+                child: Text(
+                  l10n.foodCannotCancel,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            if (ref.watch(authProvider).session?.isFoodOps == true) ...[
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed:
+                    order.status == OrderStatus.delivered ||
+                        order.status == OrderStatus.cancelled
+                    ? null
+                    : () => ref
+                          .read(foodRepositoryProvider)
+                          .advanceOrder(order.id),
+                child: Text(
+                  order.status == OrderStatus.onTheWay
+                      ? AppLocalizations.of(context)!.foodOpsMarkDelivered
+                      : AppLocalizations.of(context)!.foodOpsForceAdvance,
+                ),
+              ),
+            ],
           ],
-        ],
-      ),
+        ),
       ),
     );
   }

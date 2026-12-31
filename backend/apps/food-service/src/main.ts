@@ -14,6 +14,7 @@ import {
 import { z } from 'zod';
 import {
   assertRiderCanClaim,
+  deliveryDistanceKm,
   grantIdentityRole,
   listAvailableJobsForRider,
   phoneForUserId,
@@ -92,6 +93,8 @@ async function boot() {
       details TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE saved_places ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION`,
+    `ALTER TABLE saved_places ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION`,
     // Survive Render ephemeral disk: store compressed dish photos in Neon.
     `CREATE TABLE IF NOT EXISTS media_objects (
       id TEXT PRIMARY KEY,
@@ -103,7 +106,10 @@ async function boot() {
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS owner_phone TEXT`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS self_delivery BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS delivery_org_ids JSONB NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS pickup_lat DOUBLE PRECISION`,
+    `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS pickup_lng DOUBLE PRECISION`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_org_id TEXT`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_distance_km NUMERIC(8,3)`,
     `CREATE TABLE IF NOT EXISTS merchant_applications (
       id UUID PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -322,13 +328,15 @@ async function boot() {
         label: z.string().min(1),
         subcity: z.string().min(1),
         details: z.string().min(1),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
       })
       .parse(req.body ?? {});
     const id = crypto.randomUUID();
     await pool.query(
-      `INSERT INTO saved_places (id, user_id, label, subcity, details)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [id, user.sub, body.label, body.subcity, body.details],
+      `INSERT INTO saved_places (id, user_id, label, subcity, details, latitude, longitude)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [id, user.sub, body.label, body.subcity, body.details, body.latitude ?? null, body.longitude ?? null],
     );
     const res = await pool.query(`SELECT * FROM saved_places WHERE id = $1`, [
       id,
@@ -437,6 +445,8 @@ async function boot() {
           label: z.string(),
           subcity: z.string(),
           details: z.string(),
+          latitude: z.number().min(8.83).max(9.15).optional(),
+          longitude: z.number().min(38.62).max(39.0).optional(),
         }),
         notes: z.string().default(''),
         deliveryOrgId: z.string().min(1).optional(),
@@ -468,6 +478,7 @@ async function boot() {
     }
     let deliveryOrgId: string | null = null;
     let deliveryFeeEtb = merchant.deliveryFeeEtb;
+    let deliveryDistanceKmSnapshot: number | null = null;
     if (!merchant.selfDelivery) {
       const allowedIds = merchant.deliveryOrgIds;
       const orgs = await pool.query(
@@ -484,15 +495,27 @@ async function boot() {
         );
       }
       deliveryOrgId = selected.id as string;
-      deliveryFeeEtb = selected.delivery_fee_etb as number;
+      if (body.address.latitude == null || body.address.longitude == null) {
+        throw new AppError('Choose a delivery pin to calculate the delivery distance', 400, 'delivery_location_required');
+      }
+      if (merchant.pickupLat == null || merchant.pickupLng == null) {
+        throw new AppError('This restaurant has not set its pickup location yet', 409, 'merchant_location_missing');
+      }
+      deliveryDistanceKmSnapshot = await deliveryDistanceKm(
+        merchant.pickupLat,
+        merchant.pickupLng,
+        body.address.latitude,
+        body.address.longitude,
+      );
+      deliveryFeeEtb = Math.ceil((selected.delivery_fee_etb as number) * deliveryDistanceKmSnapshot);
     }
     const id = crypto.randomUUID();
     const otp = String(100000 + Math.floor(Math.random() * 900000));
     await pool.query(
       `INSERT INTO orders (
         id, customer_id, merchant_id, lines, address, notes,
-        subtotal_etb, delivery_fee_etb, delivery_org_id, status, delivery_otp
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'placed',$10)`,
+        subtotal_etb, delivery_fee_etb, delivery_org_id, delivery_distance_km, status, delivery_otp
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'placed',$11)`,
       [
         id,
         user.sub,
@@ -503,6 +526,7 @@ async function boot() {
         cart.subtotalEtb,
         deliveryFeeEtb,
         deliveryOrgId,
+        deliveryDistanceKmSnapshot,
         otp,
       ],
     );
@@ -1363,6 +1387,8 @@ type MerchantDto = {
   selfDelivery: boolean;
   coverageSubcities: string[];
   deliveryOrgIds: string[];
+  pickupLat: number | null;
+  pickupLng: number | null;
 };
 
 type OrderDto = {
@@ -1370,6 +1396,7 @@ type OrderDto = {
   customerId: string;
   merchantId: string;
   deliveryOrgId: string | null;
+  deliveryDistanceKm: number | null;
   riderId: string | null;
   lines: unknown;
   address: unknown;
@@ -1412,6 +1439,8 @@ function mapMerchant(row: Record<string, unknown>): MerchantDto {
     selfDelivery: Boolean(row.self_delivery),
     coverageSubcities,
     deliveryOrgIds,
+    pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat),
+    pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng),
   };
 }
 
@@ -1439,6 +1468,7 @@ function mapOrder(row: Record<string, unknown>): OrderDto {
     customerId: row.customer_id as string,
     merchantId: row.merchant_id as string,
     deliveryOrgId: (row.delivery_org_id as string | null) ?? null,
+    deliveryDistanceKm: row.delivery_distance_km == null ? null : Number(row.delivery_distance_km),
     riderId: (row.rider_id as string | null) ?? null,
     lines: row.lines,
     address: row.address,
@@ -1462,6 +1492,8 @@ function mapPlace(row: Record<string, unknown>) {
     label: row.label,
     subcity: row.subcity,
     details: row.details,
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
     createdAt: row.created_at,
   };
 }

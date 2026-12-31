@@ -17,7 +17,10 @@ class FoodCartScreen extends ConsumerWidget {
     final merchant = cart.merchantId == null
         ? null
         : ref.watch(foodMerchantProvider(cart.merchantId!));
-    final fee = merchant?.deliveryFeeEtb ?? 0;
+    final usesCompanyDelivery = merchant != null && !merchant.selfDelivery;
+    final fee = merchant == null || usesCompanyDelivery
+        ? 0
+        : merchant.deliveryFeeEtb;
     final total = cart.subtotalEtb + fee;
 
     final l10n = AppLocalizations.of(context)!;
@@ -41,28 +44,24 @@ class FoodCartScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(14),
                         ),
                         title: Text(line.item.name),
-                        subtitle: Text(
-                          l10n.foodUnitPriceEach(line.unitPrice),
-                        ),
+                        subtitle: Text(l10n.foodUnitPriceEach(line.unitPrice)),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
                               onPressed: () {
-                                ref.read(foodRepositoryProvider).updateQty(
-                                      line.item.id,
-                                      line.quantity - 1,
-                                    );
+                                ref
+                                    .read(foodRepositoryProvider)
+                                    .updateQty(line.item.id, line.quantity - 1);
                               },
                               icon: const Icon(Icons.remove_circle_outline),
                             ),
                             Text('${line.quantity}'),
                             IconButton(
                               onPressed: () {
-                                ref.read(foodRepositoryProvider).updateQty(
-                                      line.item.id,
-                                      line.quantity + 1,
-                                    );
+                                ref
+                                    .read(foodRepositoryProvider)
+                                    .updateQty(line.item.id, line.quantity + 1);
                               },
                               icon: const Icon(Icons.add_circle_outline),
                             ),
@@ -89,11 +88,18 @@ class FoodCartScreen extends ConsumerWidget {
                           l10n.foodSubtotal,
                           '${cart.subtotalEtb} ${l10n.currencyEtb}',
                         ),
-                        _row(
-                          context,
-                          l10n.foodDeliveryFee,
-                          '$fee ${l10n.currencyEtb}',
-                        ),
+                        if (usesCompanyDelivery)
+                          _row(
+                            context,
+                            l10n.foodDeliveryFee,
+                            'Calculated by distance at checkout',
+                          )
+                        else
+                          _row(
+                            context,
+                            l10n.foodDeliveryFee,
+                            '$fee ${l10n.currencyEtb}',
+                          ),
                         const SizedBox(height: 6),
                         _row(
                           context,
@@ -115,7 +121,8 @@ class FoodCartScreen extends ConsumerWidget {
                             backgroundColor: MaekelColors.food,
                             foregroundColor: MaekelColors.ink,
                           ),
-                          onPressed: merchant != null &&
+                          onPressed:
+                              merchant != null &&
                                   cart.subtotalEtb >= merchant.minOrderEtb
                               ? () => context.push(AppRoutes.foodCheckout)
                               : null,
@@ -148,9 +155,8 @@ class FoodCartScreen extends ConsumerWidget {
         Text(
           right,
           style: bold
-              ? Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: MaekelColors.food,
-                  )
+              ? Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: MaekelColors.food)
               : Theme.of(context).textTheme.bodyLarge,
         ),
       ],

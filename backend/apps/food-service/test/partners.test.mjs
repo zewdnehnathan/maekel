@@ -3,7 +3,7 @@ import test from 'node:test';
 import Fastify from 'fastify';
 import pg from 'pg';
 import { signAccessToken } from '@maekel/shared';
-import { registerPartnerRoutes } from '../dist/partner_routes.js';
+import { deliveryDistanceKm, registerPartnerRoutes } from '../dist/partner_routes.js';
 
 const ownerId = '00000000-0000-4000-8000-000000000001';
 const appId = '00000000-0000-4000-8000-000000000002';
@@ -54,6 +54,43 @@ test('restaurant can select multiple active delivery companies or clear to all',
   const clear = await request('/v1/food/merchant/delivery-partners',
     ['food_merchant'], { deliveryOrgIds: [] }, 'PATCH');
   assert.equal(clear.statusCode, 200, clear.body);
+});
+
+test('delivery quote multiplies company rate by the calculated distance', async t => {
+  const previousFood = process.env.FOOD_ROUTING_URL;
+  const previousRide = process.env.RIDE_ROUTING_URL;
+  process.env.FOOD_ROUTING_URL = '';
+  process.env.RIDE_ROUTING_URL = '';
+  t.after(() => {
+    if (previousFood === undefined) delete process.env.FOOD_ROUTING_URL;
+    else process.env.FOOD_ROUTING_URL = previousFood;
+    if (previousRide === undefined) delete process.env.RIDE_ROUTING_URL;
+    else process.env.RIDE_ROUTING_URL = previousRide;
+  });
+  const pool = { query: async sql => {
+    if (sql.includes('FROM merchants WHERE id')) return { rowCount: 1, rows: [{
+      id: 'merchant-id', self_delivery: false, delivery_org_ids: ['fleet-a'],
+      pickup_lat: 9, pickup_lng: 38.7,
+    }] };
+    if (sql.includes('FROM delivery_orgs')) return { rowCount: 1, rows: [{ id: 'fleet-a', delivery_fee_etb: 50 }] };
+    return { rowCount: 0, rows: [] };
+  } };
+  const server = Fastify();
+  server.setErrorHandler((error, _req, reply) => reply.code(error.statusCode ?? 500).send({ message: error.message }));
+  registerPartnerRoutes(server, pool, { mapMerchant: row => row, mapOrder: row => row,
+    publicApiBase: '', extensionForMime: () => '.jpg' });
+  t.after(() => server.close());
+  const directDistance = await deliveryDistanceKm(9, 38.7, 9.01, 38.7);
+  const response = await server.inject({
+    method: 'POST',
+    url: '/v1/food/delivery/quote',
+    payload: { merchantId: 'merchant-id', deliveryOrgId: 'fleet-a', deliveryLat: 9.01, deliveryLng: 38.7 },
+    headers: { authorization: `Bearer ${signAccessToken({ sub: ownerId, phone: '+251911111111', roles: ['food_customer'] })}` },
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.json().feeEtb, Math.ceil(50 * directDistance));
+  assert.equal(response.json().rateEtbPerKm, 50);
+  assert.equal(response.json().distanceMethod, 'straight_line');
 });
 
 for (const kind of ['restaurant', 'delivery_org']) {

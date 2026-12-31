@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
@@ -12,6 +13,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../components/food_shell.dart';
+import '../components/food_location_picker.dart';
 import '../models/food_models.dart';
 import '../providers/food_providers.dart';
 import '../services/api_food_repository.dart';
@@ -121,6 +123,28 @@ class _FoodMerchantConsoleScreenState
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _setPickupLocation() async {
+    final merchant = _merchant;
+    if (merchant == null) return;
+    final point = await showDialog<LatLng>(
+      context: context,
+      builder: (_) => FoodLocationPickerDialog(
+        initialPoint: merchant.pickupLat == null || merchant.pickupLng == null
+            ? null
+            : LatLng(merchant.pickupLat!, merchant.pickupLng!),
+      ),
+    );
+    if (point == null) return;
+    await _run(() async {
+      await ref
+          .read(foodRepositoryProvider)
+          .setMerchantPickupLocation(
+            latitude: point.latitude,
+            longitude: point.longitude,
+          );
+    });
   }
 
   Future<void> _editMenuItem({MenuItem? existing}) async {
@@ -555,6 +579,27 @@ class _FoodMerchantConsoleScreenState
                                       .setSelfDelivery(v);
                                 }),
                         ),
+                        if (!_merchant!.selfDelivery) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _merchant!.pickupLat == null
+                                ? 'Set your restaurant pickup pin to calculate delivery distances.'
+                                : 'Pickup pin: ${_merchant!.pickupLat!.toStringAsFixed(5)}, ${_merchant!.pickupLng!.toStringAsFixed(5)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: _busy ? null : _setPickupLocation,
+                              icon: const Icon(Icons.location_on_outlined),
+                              label: Text(
+                                _merchant!.pickupLat == null
+                                    ? 'Set pickup location'
+                                    : 'Update pickup location',
+                              ),
+                            ),
+                          ),
+                        ],
                         if (!_merchant!.selfDelivery) ...[
                           const SizedBox(height: 8),
                           Text(

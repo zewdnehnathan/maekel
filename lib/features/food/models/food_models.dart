@@ -20,11 +20,15 @@ class DeliveryAddress {
     required this.label,
     required this.subcity,
     required this.details,
+    this.latitude,
+    this.longitude,
   });
 
   final String label;
   final String subcity;
   final String details;
+  final double? latitude;
+  final double? longitude;
 }
 
 class SavedPlace {
@@ -33,12 +37,16 @@ class SavedPlace {
     required this.label,
     required this.subcity,
     required this.details,
+    this.latitude,
+    this.longitude,
   });
 
   final String id;
   final String label;
   final String subcity;
   final String details;
+  final double? latitude;
+  final double? longitude;
 }
 
 class MenuModifier {
@@ -93,6 +101,8 @@ class FoodMerchant {
     this.selfDelivery = false,
     this.coverageSubcities = const [],
     this.deliveryOrgIds = const [],
+    this.pickupLat,
+    this.pickupLng,
   });
 
   final String id;
@@ -111,6 +121,8 @@ class FoodMerchant {
   final bool selfDelivery;
   final List<String> coverageSubcities;
   final List<String> deliveryOrgIds;
+  final double? pickupLat;
+  final double? pickupLng;
 
   bool covers(String pinSubcity) {
     if (coverageSubcities.isEmpty) return subcity == pinSubcity;
@@ -123,6 +135,8 @@ class FoodMerchant {
     String? ownerPhone,
     bool? selfDelivery,
     List<String>? deliveryOrgIds,
+    double? pickupLat,
+    double? pickupLng,
     bool clearOwner = false,
   }) {
     return FoodMerchant(
@@ -142,6 +156,8 @@ class FoodMerchant {
       selfDelivery: selfDelivery ?? this.selfDelivery,
       coverageSubcities: coverageSubcities,
       deliveryOrgIds: deliveryOrgIds ?? this.deliveryOrgIds,
+      pickupLat: pickupLat ?? this.pickupLat,
+      pickupLng: pickupLng ?? this.pickupLng,
     );
   }
 }
@@ -217,6 +233,7 @@ class FoodOrder {
     this.customerPhone,
     this.pickupMerchant,
     this.deliveryOrgId,
+    this.deliveryDistanceKm,
   });
 
   final String id;
@@ -234,6 +251,7 @@ class FoodOrder {
   final DateTime? cancelledAt;
   final String? riderId;
   final String? deliveryOrgId;
+  final double? deliveryDistanceKm;
   final String? rejectReason;
   final String? customerPhone;
   final FoodMerchant? pickupMerchant;
@@ -248,6 +266,7 @@ class FoodOrder {
     DateTime? cancelledAt,
     String? riderId,
     String? deliveryOrgId,
+    double? deliveryDistanceKm,
     String? rejectReason,
     bool clearRiderId = false,
   }) {
@@ -267,6 +286,7 @@ class FoodOrder {
       cancelledAt: cancelledAt ?? this.cancelledAt,
       riderId: clearRiderId ? null : (riderId ?? this.riderId),
       deliveryOrgId: deliveryOrgId ?? this.deliveryOrgId,
+      deliveryDistanceKm: deliveryDistanceKm ?? this.deliveryDistanceKm,
       rejectReason: rejectReason ?? this.rejectReason,
       customerPhone: customerPhone,
       pickupMerchant: pickupMerchant,
@@ -391,6 +411,20 @@ class DeliveryOrg {
   final bool isActive;
   final int deliveryFeeEtb;
   final int riderCount;
+}
+
+class FoodDeliveryQuote {
+  const FoodDeliveryQuote({
+    required this.distanceKm,
+    required this.rateEtbPerKm,
+    required this.feeEtb,
+    this.distanceMethod = 'straight_line',
+  });
+
+  final double distanceKm;
+  final int rateEtbPerKm;
+  final int feeEtb;
+  final String distanceMethod;
 }
 
 class DeliveryMember {
