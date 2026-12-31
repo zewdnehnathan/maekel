@@ -349,7 +349,7 @@ class AuthNotifier extends Notifier<AuthState> {
       Future<void> register(String token) async {
         if (state.session?.userId != userId) return;
         await Future.wait([
-          for (final service in ['events', 'chat', 'market'])
+          for (final service in ['events', 'chat', 'market', 'food'])
             _api.post(
               '/v1/$service/devices',
               auth: true,

@@ -8,7 +8,7 @@ import { requireAuth } from './http.js';
 export async function registerPush(
   app: FastifyInstance,
   pool: Db,
-  service: 'events' | 'chat' | 'market',
+  service: 'events' | 'chat' | 'market' | 'food',
 ) {
   await pool.query(`CREATE TABLE IF NOT EXISTS device_push_tokens (
     service text NOT NULL, token text NOT NULL, user_id uuid NOT NULL,
@@ -19,6 +19,8 @@ export async function registerPush(
     const { token } = z.object({ token: z.string().min(16).max(4096) }).parse(req.body);
     const roles = service === 'market'
       ? ['market_ops', 'market_moderator', 'platform_admin']
+      : service === 'food'
+      ? ['food_ops', 'platform_admin']
       : ['events_ops', 'platform_admin'];
     const ops = user.roles.some(role => roles.includes(role));
     await pool.query(

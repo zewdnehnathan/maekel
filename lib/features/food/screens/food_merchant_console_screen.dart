@@ -42,6 +42,9 @@ class _FoodMerchantConsoleScreenState
   String? _error;
   Timer? _poll;
 
+  int get _newOrderCount =>
+      _orders.where((order) => order.status == OrderStatus.placed).length;
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +85,15 @@ class _FoodMerchantConsoleScreenState
         }
       }
       if (!mounted) return;
+      final newlyPlaced = _merchant == null
+          ? const <FoodOrder>[]
+          : orders
+                .where(
+                  (order) =>
+                      order.status == OrderStatus.placed &&
+                      !_orders.any((known) => known.id == order.id),
+                )
+                .toList();
       setState(() {
         _merchant = mine;
         _orders = orders;
@@ -91,6 +103,27 @@ class _FoodMerchantConsoleScreenState
         _loading = false;
         if (!silent) _error = null;
       });
+      if (newlyPlaced.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${newlyPlaced.length} new ${newlyPlaced.length == 1 ? 'order' : 'orders'} waiting for your response.',
+            ),
+            action: SnackBarAction(
+              label: 'View',
+              onPressed: () {
+                final queueContext = _orderQueueKey.currentContext;
+                if (queueContext != null) {
+                  Scrollable.ensureVisible(
+                    queueContext,
+                    duration: const Duration(milliseconds: 250),
+                  );
+                }
+              },
+            ),
+          ),
+        );
+      }
     } on ApiException catch (e) {
       if (!mounted || silent) return;
       setState(() {
@@ -104,6 +137,20 @@ class _FoodMerchantConsoleScreenState
         _loading = false;
       });
     }
+  }
+
+  final _orderQueueKey = GlobalKey();
+
+  Future<void> _enableOrderNotifications() async {
+    final enabled = await ref.read(authProvider.notifier).enableNotifications();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          enabled ? 'Order notifications are on.' : 'Notifications could not be enabled. Check browser or device permissions.',
+        ),
+      ),
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -492,6 +539,12 @@ class _FoodMerchantConsoleScreenState
       title: AppLocalizations.of(context)!.foodMerchantConsole,
       showBottomNav: false,
       actions: [
+        IconButton(
+          tooltip: 'Enable order notifications',
+          onPressed: _enableOrderNotifications,
+          icon: const Icon(Icons.notifications_active_outlined),
+          color: MaekelColors.food,
+        ),
         if (_merchant != null)
           IconButton(
             tooltip: AppLocalizations.of(context)!.foodAddDish,
@@ -946,6 +999,15 @@ class _FoodMerchantConsoleScreenState
                       ),
                     ),
                   const SizedBox(height: 22),
+                  Container(
+                    key: _orderQueueKey,
+                    child: Text(
+                      'NEW ORDERS ($_newOrderCount)',
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(color: MaekelColors.signal),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     AppLocalizations.of(context)!
                         .foodOrderQueue(_orders.length)

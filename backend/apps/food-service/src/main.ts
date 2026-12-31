@@ -10,6 +10,7 @@ import {
   migrate,
   requireAuth,
   requireRole,
+  registerPush,
 } from '@maekel/shared';
 import { z } from 'zod';
 import {
@@ -178,6 +179,8 @@ async function boot() {
       files: 1,
     },
   });
+
+  const notify = await registerPush(app, pool, 'food');
 
   // ── Dish photo upload (merchant-owned) → Postgres BYTEA ──────────────
   app.post('/v1/food/merchant/media', async (req) => {
@@ -531,6 +534,12 @@ async function boot() {
       ],
     );
     await saveCart(user.sub, null, []);
+    if (merchant.ownerUserId) {
+      void notify(
+        merchant.ownerUserId,
+        'A new food order is waiting for your response.',
+      );
+    }
     if (autoAdvance) {
       simulatePipeline(id).catch(() => undefined);
     }
