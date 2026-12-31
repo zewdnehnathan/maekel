@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/location/device_location.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../components/food_shell.dart';
@@ -128,13 +129,18 @@ class _FoodMerchantConsoleScreenState
   Future<void> _setPickupLocation() async {
     final merchant = _merchant;
     if (merchant == null) return;
+    LatLng? initialPoint;
+    try {
+      initialPoint = await getDeviceLatLng();
+    } catch (_) {
+      if (merchant.pickupLat != null && merchant.pickupLng != null) {
+        initialPoint = LatLng(merchant.pickupLat!, merchant.pickupLng!);
+      }
+    }
+    if (!mounted) return;
     final point = await showDialog<LatLng>(
       context: context,
-      builder: (_) => FoodLocationPickerDialog(
-        initialPoint: merchant.pickupLat == null || merchant.pickupLng == null
-            ? null
-            : LatLng(merchant.pickupLat!, merchant.pickupLng!),
-      ),
+      builder: (_) => FoodLocationPickerDialog(initialPoint: initialPoint),
     );
     if (point == null) return;
     await _run(() async {
@@ -144,6 +150,20 @@ class _FoodMerchantConsoleScreenState
             latitude: point.latitude,
             longitude: point.longitude,
           );
+    });
+  }
+
+  Future<void> _toggleDeliveryCompany(DeliveryOrg partner) async {
+    final merchant = _merchant;
+    if (merchant == null) return;
+    await _run(() async {
+      final ids = [...merchant.deliveryOrgIds];
+      if (ids.contains(partner.id)) {
+        ids.remove(partner.id);
+      } else {
+        ids.add(partner.id);
+      }
+      await ref.read(foodRepositoryProvider).setMerchantDeliveryPartners(ids);
     });
   }
 
@@ -618,34 +638,86 @@ class _FoodMerchantConsoleScreenState
                           if (_deliveryPartners.isEmpty)
                             const SizedBox(height: 8)
                           else
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
+                            Column(
                               children: [
                                 for (final partner in _deliveryPartners)
-                                  FilterChip(
-                                    label: Text(
-                                      '${partner.name}\n${partner.deliveryFeeEtb} ETB/km · ${partner.riderCount} riders',
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: _busy
+                                          ? null
+                                          : () =>
+                                                _toggleDeliveryCompany(partner),
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              _merchant!.deliveryOrgIds
+                                                  .contains(partner.id)
+                                              ? MaekelColors.food.withValues(
+                                                  alpha: 0.12,
+                                                )
+                                              : MaekelColors.panelLift,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          border: Border.all(
+                                            color:
+                                                _merchant!.deliveryOrgIds
+                                                    .contains(partner.id)
+                                                ? MaekelColors.food
+                                                : MaekelColors.glassBorder,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    partner.name,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleSmall,
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    '${partner.deliveryFeeEtb} ETB/km',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodyMedium,
+                                                  ),
+                                                  Text(
+                                                    '${partner.riderCount} delivery personnel',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            Icon(
+                                              _merchant!.deliveryOrgIds
+                                                      .contains(partner.id)
+                                                  ? Icons.check_circle
+                                                  : Icons.circle_outlined,
+                                              color:
+                                                  _merchant!.deliveryOrgIds
+                                                      .contains(partner.id)
+                                                  ? MaekelColors.food
+                                                  : MaekelColors.muted,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                    selected: _merchant!.deliveryOrgIds
-                                        .contains(partner.id),
-                                    onSelected: _busy
-                                        ? null
-                                        : (selected) => _run(() async {
-                                            final ids = [
-                                              ..._merchant!.deliveryOrgIds,
-                                            ];
-                                            if (selected) {
-                                              ids.add(partner.id);
-                                            } else {
-                                              ids.remove(partner.id);
-                                            }
-                                            await ref
-                                                .read(foodRepositoryProvider)
-                                                .setMerchantDeliveryPartners(
-                                                  ids,
-                                                );
-                                          }),
                                   ),
                               ],
                             ),
