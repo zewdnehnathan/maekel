@@ -30,7 +30,6 @@ class ApiFoodRepository implements FoodRepository {
   bool _customerOrdersInitialized = false;
   bool _customerOrdersLoadingMore = false;
   String? _merchantOrdersCursor;
-  bool _merchantOrdersInitialized = false;
   bool _merchantOrdersLoadingMore = false;
   String? _riderAvailableCursor;
   bool _riderJobsLoadingMore = false;
@@ -617,15 +616,10 @@ class ApiFoodRepository implements FoodRepository {
         .cast<Map<String, dynamic>>()
         .map(_parseOrder)
         .toList();
-    final firstIds = items.map((order) => order.id).toSet();
-    final existing = List<FoodOrder>.of(_merchantOrders);
     _merchantOrders
       ..clear()
-      ..addAll(items)
-      ..addAll(existing.where((order) => !firstIds.contains(order.id)));
-    if (!_merchantOrdersInitialized)
-      _merchantOrdersCursor = raw['next'] as String?;
-    _merchantOrdersInitialized = true;
+      ..addAll(items);
+    _merchantOrdersCursor = raw['next'] as String?;
     for (final o in items) {
       _upsertOrder(o);
     }
