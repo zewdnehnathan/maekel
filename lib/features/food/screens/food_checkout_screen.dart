@@ -308,7 +308,7 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
           const SizedBox(height: 8),
           if (merchant != null && !merchant.selfDelivery) ...[
             Text(
-              'DELIVERY COMPANY',
+              'DELIVERY COMPANY · RATE PER KM',
               style: Theme.of(context).textTheme.labelLarge,
             ),
             const SizedBox(height: 8),
@@ -327,7 +327,9 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
                   onChanged: (value) =>
                       setState(() => _selectedDeliveryOrgId = value),
                   title: Text(option.name),
-                  subtitle: Text('${option.deliveryFeeEtb} ETB delivery fee'),
+                  subtitle: Text(
+                    '${option.deliveryFeeEtb} ETB/km · ${option.riderCount} riders',
+                  ),
                 ),
           ],
           const SizedBox(height: 8),

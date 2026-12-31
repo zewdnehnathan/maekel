@@ -118,10 +118,18 @@ abstract class FoodRepository {
     required String subcity,
     String? licenseMediaId,
   });
+  Future<FoodApplication> resubmitApplication({
+    required String applicationId,
+    required FoodApplicationKind kind,
+    required String title,
+    required String subcity,
+    String? licenseMediaId,
+  });
   Future<List<FoodApplication>> myApplications();
   Future<List<FoodApplication>> opsListApplications({String status});
   Future<void> opsApproveApplication(String id, {String? note});
-  Future<void> opsRejectApplication(String id, {String note});
+  Future<void> opsReturnApplication(String id, {required String note});
+  Future<void> opsRejectApplication(String id);
 
   Future<FoodMerchant> setSelfDelivery(bool enabled);
   Future<List<DeliveryOrg>> getDeliveryPartners();
@@ -736,6 +744,20 @@ class InMemoryFoodRepository implements FoodRepository {
   }
 
   @override
+  Future<FoodApplication> resubmitApplication({
+    required String applicationId,
+    required FoodApplicationKind kind,
+    required String title,
+    required String subcity,
+    String? licenseMediaId,
+  }) async => submitApplication(
+    kind: kind,
+    title: title,
+    subcity: subcity,
+    licenseMediaId: licenseMediaId,
+  );
+
+  @override
   Future<List<FoodApplication>> myApplications() async => const [];
 
   @override
@@ -747,10 +769,10 @@ class InMemoryFoodRepository implements FoodRepository {
   Future<void> opsApproveApplication(String id, {String? note}) async {}
 
   @override
-  Future<void> opsRejectApplication(
-    String id, {
-    String note = 'Rejected',
-  }) async {}
+  Future<void> opsReturnApplication(String id, {required String note}) async {}
+
+  @override
+  Future<void> opsRejectApplication(String id) async {}
 
   @override
   Future<FoodMerchant> setSelfDelivery(bool enabled) async {

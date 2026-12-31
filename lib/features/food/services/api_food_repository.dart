@@ -1109,6 +1109,26 @@ class ApiFoodRepository implements FoodRepository {
   }
 
   @override
+  Future<FoodApplication> resubmitApplication({
+    required String applicationId,
+    required FoodApplicationKind kind,
+    required String title,
+    required String subcity,
+    String? licenseMediaId,
+  }) async {
+    final raw = await _client.patch(
+      '/v1/food/applications/$applicationId/resubmit',
+      auth: true,
+      body: {
+        'title': title,
+        'subcity': subcity,
+        'licenseMediaId': licenseMediaId,
+      },
+    ) as Map<String, dynamic>;
+    return _parseApplication(raw);
+  }
+
+  @override
   Future<List<FoodApplication>> myApplications() async {
     final raw = await _client.get('/v1/food/applications/mine', auth: true);
     return ((raw as Map)['items'] as List)
@@ -1142,15 +1162,17 @@ class ApiFoodRepository implements FoodRepository {
   }
 
   @override
-  Future<void> opsRejectApplication(
-    String id, {
-    String note = 'Rejected',
-  }) async {
+  Future<void> opsReturnApplication(String id, {required String note}) async {
     await _client.post(
-      '/v1/food/ops/applications/$id/reject',
+      '/v1/food/ops/applications/$id/return',
       auth: true,
       body: {'note': note},
     );
+  }
+
+  @override
+  Future<void> opsRejectApplication(String id) async {
+    await _client.post('/v1/food/ops/applications/$id/reject', auth: true);
   }
 
   @override
@@ -1183,6 +1205,7 @@ class ApiFoodRepository implements FoodRepository {
             name: item['name'] as String,
             ownerUserId: '',
             deliveryFeeEtb: (item['deliveryFeeEtb'] as num?)?.toInt() ?? 70,
+            riderCount: (item['riderCount'] as num?)?.toInt() ?? 0,
           ),
         )
         .toList();
@@ -1202,6 +1225,7 @@ class ApiFoodRepository implements FoodRepository {
             name: item['name'] as String,
             ownerUserId: '',
             deliveryFeeEtb: (item['deliveryFeeEtb'] as num).toInt(),
+            riderCount: (item['riderCount'] as num?)?.toInt() ?? 0,
           ),
         )
         .toList();
@@ -1423,7 +1447,10 @@ class ApiFoodRepository implements FoodRepository {
       applicantPhone: j['applicantPhone'] as String? ?? '',
       title: j['title'] as String,
       subcity: j['subcity'] as String? ?? 'Bole',
-      status: FoodApplicationStatus.values.byName(j['status'] as String),
+      status: switch (j['status'] as String) {
+        'needs_changes' => FoodApplicationStatus.needsChanges,
+        final status => FoodApplicationStatus.values.byName(status),
+      },
       licenseMediaId: j['licenseMediaId'] as String?,
       reviewNote: j['reviewNote'] as String?,
       createdAt: j['createdAt'] == null

@@ -343,7 +343,7 @@ extension MerchantKindLabel on MerchantKind {
 
 enum FoodApplicationKind { restaurant, deliveryOrg }
 
-enum FoodApplicationStatus { pending, approved, rejected }
+enum FoodApplicationStatus { pending, needsChanges, approved, rejected }
 
 class FoodApplication {
   const FoodApplication({
@@ -369,6 +369,8 @@ class FoodApplication {
   final String? licenseMediaId;
   final String? reviewNote;
   final DateTime? createdAt;
+
+  bool get canResubmit => status == FoodApplicationStatus.needsChanges;
 }
 
 class DeliveryOrg {
@@ -379,6 +381,7 @@ class DeliveryOrg {
     this.ownerPhone,
     this.isActive = true,
     this.deliveryFeeEtb = 70,
+    this.riderCount = 0,
   });
 
   final String id;
@@ -387,6 +390,7 @@ class DeliveryOrg {
   final String? ownerPhone;
   final bool isActive;
   final int deliveryFeeEtb;
+  final int riderCount;
 }
 
 class DeliveryMember {

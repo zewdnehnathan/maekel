@@ -579,7 +579,9 @@ class _FoodMerchantConsoleScreenState
                               children: [
                                 for (final partner in _deliveryPartners)
                                   FilterChip(
-                                    label: Text(partner.name),
+                                    label: Text(
+                                      '${partner.name}\n${partner.deliveryFeeEtb} ETB/km · ${partner.riderCount} riders',
+                                    ),
                                     selected: _merchant!.deliveryOrgIds
                                         .contains(partner.id),
                                     onSelected: _busy

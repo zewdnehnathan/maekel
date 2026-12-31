@@ -43,16 +43,18 @@ class _Repository extends InMemoryFoodRepository {
   }
 
   @override
-  Future<void> opsRejectApplication(
-    String id, {
-    String note = 'Rejected',
-  }) async {
+  Future<void> opsRejectApplication(String id) async {
     reviewed = 'rejected:$id';
+  }
+
+  @override
+  Future<void> opsReturnApplication(String id, {required String note}) async {
+    reviewed = 'returned:$id:$note';
   }
 }
 
 void main() {
-  for (final action in ['Approve', 'Reject']) {
+  for (final action in ['Approve', 'Final reject']) {
     testWidgets('$action remains usable when reports and order board fail', (
       tester,
     ) async {
@@ -95,6 +97,9 @@ void main() {
       await tester.ensureVisible(find.text(action));
       await tester.tap(find.text(action));
       await tester.pump();
+      if (action == 'Final reject') {
+        await tester.tap(find.text('Permanently reject'));
+      }
       await tester.pump(const Duration(milliseconds: 300));
       expect(
         repo.reviewed,
@@ -105,4 +110,45 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('ops can return an application with a reason', (tester) async {
+    final repo = _Repository();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      routes: [GoRoute(path: '/', builder: (_, _) => const FoodOpsScreen())],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [foodRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp.router(
+          theme: ThemeData(brightness: Brightness.dark),
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('+251911111111'), findsOneWidget);
+    expect(find.text('No business licence image attached.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Request changes'));
+    await tester.tap(find.text('Request changes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Missing business licence',
+    );
+    await tester.tap(find.text('Send reason'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repo.reviewed, 'returned:application:Missing business licence');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

@@ -277,6 +277,27 @@ export function registerPartnerRoutes(
     return mapApplication(res.rows[0]);
   });
 
+  app.patch('/v1/food/applications/:id/resubmit', async (req) => {
+    const user = requireAuth(req);
+    const { id } = req.params as { id: string };
+    const body = z.object({
+      title: z.string().min(2).max(80),
+      subcity: z.string().min(1),
+      licenseMediaId: z.string().min(1).nullable().optional(),
+    }).parse(req.body ?? {});
+    const res = await pool.query(
+      `UPDATE merchant_applications
+       SET title = $3, subcity = $4, license_media_id = $5,
+           status = 'pending', review_note = NULL, reviewed_by = NULL,
+           reviewed_at = NULL
+       WHERE id = $1 AND applicant_user_id = $2 AND status = 'needs_changes'
+       RETURNING *`,
+      [id, user.sub, body.title, body.subcity, body.licenseMediaId ?? null],
+    );
+    if (!res.rowCount) throw new AppError('Application is not awaiting changes', 409, 'application_not_editable');
+    return mapApplication(res.rows[0]);
+  });
+
   app.get('/v1/food/applications/mine', async (req) => {
     const user = requireAuth(req);
     const res = await pool.query(
@@ -294,7 +315,7 @@ export function registerPartnerRoutes(
     const q = z
       .object({
         status: z
-          .enum(['pending', 'approved', 'rejected', 'all'])
+          .enum(['pending', 'needs_changes', 'approved', 'rejected', 'all'])
           .default('pending'),
       })
       .parse(req.query ?? {});
@@ -315,17 +336,30 @@ export function registerPartnerRoutes(
     const user = requireAuth(req);
     requireRole(user, [...opsStaff]);
     const { id } = req.params as { id: string };
-    const body = z
-      .object({ note: z.string().default('Rejected by ops') })
-      .parse(req.body ?? {});
     const res = await pool.query(
       `UPDATE merchant_applications
-       SET status = 'rejected', review_note = $2, reviewed_by = $3, reviewed_at = NOW()
+       SET status = 'rejected', review_note = NULL, reviewed_by = $2, reviewed_at = NOW()
+       WHERE id = $1 AND status = 'pending'
+       RETURNING *`,
+      [id, user.sub],
+    );
+    if (!res.rowCount) throw new AppError('Not found', 404, 'not_found');
+    return mapApplication(res.rows[0]);
+  });
+
+  app.post('/v1/food/ops/applications/:id/return', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...opsStaff]);
+    const { id } = req.params as { id: string };
+    const body = z.object({ note: z.string().trim().min(3).max(1000) }).parse(req.body ?? {});
+    const res = await pool.query(
+      `UPDATE merchant_applications
+       SET status = 'needs_changes', review_note = $2, reviewed_by = $3, reviewed_at = NOW()
        WHERE id = $1 AND status = 'pending'
        RETURNING *`,
       [id, body.note, user.sub],
     );
-    if (!res.rowCount) throw new AppError('Not found', 404, 'not_found');
+    if (!res.rowCount) throw new AppError('Not found or already reviewed', 404, 'not_found');
     return mapApplication(res.rows[0]);
   });
 
@@ -511,9 +545,11 @@ export function registerPartnerRoutes(
     );
     if (!owned.rowCount) throw new AppError('No restaurant linked', 403, 'no_merchant');
     const res = await pool.query(
-      `SELECT id, name, delivery_fee_etb FROM delivery_orgs WHERE is_active = TRUE ORDER BY name`,
+      `SELECT d.id, d.name, d.delivery_fee_etb,
+              (SELECT COUNT(*)::int FROM delivery_org_members dm WHERE dm.org_id = d.id) AS rider_count
+       FROM delivery_orgs d WHERE d.is_active = TRUE ORDER BY d.name`,
     );
-    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb })) };
+    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb, riderCount: row.rider_count })) };
   });
 
   app.get('/v1/food/merchants/:merchantId/delivery-options', async (req) => {
@@ -527,12 +563,14 @@ export function registerPartnerRoutes(
     if (merchantRes.rows[0].self_delivery) return { items: [] };
     const ids = (merchantRes.rows[0].delivery_org_ids ?? []) as string[];
     const res = await pool.query(
-      `SELECT id, name, delivery_fee_etb FROM delivery_orgs
-       WHERE is_active = TRUE AND (cardinality($1::text[]) = 0 OR id = ANY($1::text[]))
-       ORDER BY name`,
+      `SELECT d.id, d.name, d.delivery_fee_etb,
+              (SELECT COUNT(*)::int FROM delivery_org_members dm WHERE dm.org_id = d.id) AS rider_count
+       FROM delivery_orgs d
+       WHERE d.is_active = TRUE AND (cardinality($1::text[]) = 0 OR d.id = ANY($1::text[]))
+       ORDER BY d.name`,
       [ids],
     );
-    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb })) };
+    return { items: res.rows.map(row => ({ id: row.id, name: row.name, deliveryFeeEtb: row.delivery_fee_etb, riderCount: row.rider_count })) };
   });
 
   app.patch('/v1/food/delivery/org/fee', async (req) => {

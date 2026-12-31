@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/food_shell.dart';
@@ -255,6 +256,83 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
     });
   }
 
+  Future<void> _requestApplicationChanges(FoodApplication application) async {
+    var note = '';
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: MaekelColors.panel,
+        title: const Text('Return application for changes'),
+        content: TextField(
+          autofocus: true,
+          minLines: 2,
+          maxLines: 5,
+          onChanged: (value) => note = value,
+          decoration: const InputDecoration(
+            labelText: 'What should the applicant fix?',
+            hintText: 'For example: Missing business licence',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send reason'),
+          ),
+        ],
+      ),
+    );
+    final reason = note.trim();
+    if (send != true) return;
+    if (reason.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a reason for the requested changes.'),
+        ),
+      );
+      return;
+    }
+    await _run(
+      () => ref
+          .read(foodRepositoryProvider)
+          .opsReturnApplication(application.id, note: reason),
+    );
+  }
+
+  Future<void> _finalRejectApplication(FoodApplication application) async {
+    final reject = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: MaekelColors.panel,
+        title: const Text('Finally reject application?'),
+        content: const Text(
+          'This closes the application. The applicant cannot revise or resubmit it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: MaekelColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Permanently reject'),
+          ),
+        ],
+      ),
+    );
+    if (reject == true) {
+      await _run(
+        () => ref
+            .read(foodRepositoryProvider)
+            .opsRejectApplication(application.id),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -390,43 +468,65 @@ class _FoodOpsScreenState extends ConsumerState<FoodOpsScreen> {
                           '${app.kind == FoodApplicationKind.deliveryOrg ? 'delivery' : 'restaurant'} · ${app.applicantPhone} · ${app.subcity}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        Text(
+                          'Applicant account: ${app.applicantUserId}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        await ref
-                                            .read(foodRepositoryProvider)
-                                            .opsApproveApplication(app.id);
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                                const SnackBar(
-                                                  content: Text(
-                                                    'Approved. Applicant must re-OTP for roles.',
-                                                  ),
-                                                ),
-                                              );
-                                        }
-                                      }),
-                                child: const Text('Approve'),
+                        if (app.licenseMediaId == null)
+                          const Text('No business licence image attached.')
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              '${AppConstants.apiBaseUrl}/v1/food/media/files/${app.licenseMediaId}',
+                              height: 210,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 18),
+                                child: Text(
+                                  'Could not load the business licence image.',
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        await ref
-                                            .read(foodRepositoryProvider)
-                                            .opsRejectApplication(app.id);
-                                      }),
-                                child: const Text('Reject'),
-                              ),
+                          ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _run(() async {
+                                      await ref
+                                          .read(foodRepositoryProvider)
+                                          .opsApproveApplication(app.id);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Approved. Applicant must re-OTP for roles.',
+                                                ),
+                                              ),
+                                            );
+                                      }
+                                    }),
+                              child: const Text('Approve'),
+                            ),
+                            OutlinedButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _requestApplicationChanges(app),
+                              child: const Text('Request changes'),
+                            ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _finalRejectApplication(app),
+                              child: const Text('Final reject'),
                             ),
                           ],
                         ),

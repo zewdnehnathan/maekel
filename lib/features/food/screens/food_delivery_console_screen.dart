@@ -92,7 +92,9 @@ class _FoodDeliveryConsoleScreenState
     final value = int.tryParse(_fee.text.trim());
     if (value == null || value < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid delivery fee in ETB.')),
+        const SnackBar(
+          content: Text('Enter a valid delivery rate in ETB per kilometer.'),
+        ),
       );
       return;
     }
@@ -172,7 +174,7 @@ class _FoodDeliveryConsoleScreenState
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'DELIVERY FEE',
+                  'DELIVERY RATE · ETB/KM',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),
@@ -184,7 +186,7 @@ class _FoodDeliveryConsoleScreenState
                         focusNode: _feeFocus,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Fee (ETB)',
+                          labelText: 'Rate per kilometer (ETB/km)',
                         ),
                       ),
                     ),
@@ -200,7 +202,7 @@ class _FoodDeliveryConsoleScreenState
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'DELIVERY PERSONNEL',
+                  'DELIVERY PERSONNEL (${_members.length})',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),

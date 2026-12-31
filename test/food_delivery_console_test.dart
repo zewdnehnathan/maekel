@@ -57,7 +57,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('DELIVERY PERSONNEL'), findsOneWidget);
+    expect(find.text('DELIVERY PERSONNEL (0)'), findsOneWidget);
     expect(find.text('Rider phone (9 digits)'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);
     expect(tester.getSize(find.text('Add')).width, greaterThan(20));
