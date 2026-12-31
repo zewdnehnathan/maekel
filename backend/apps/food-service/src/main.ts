@@ -14,7 +14,6 @@ import {
 } from '@maekel/shared';
 import { z } from 'zod';
 import {
-  assertRiderCanClaim,
   deliveryDistanceKm,
   grantIdentityRole,
   listAvailableJobsForRider,
@@ -935,11 +934,26 @@ async function boot() {
     const user = requireAuth(req);
     requireRole(user, [...riderStaff]);
     const { id } = req.params as { id: string };
-    await assertRiderCanClaim(pool, id, user.sub);
     const res = await pool.query(
-      `UPDATE orders SET rider_id = $1
-       WHERE id = $2 AND status = 'ready' AND rider_id IS NULL
-       RETURNING *`,
+      `UPDATE orders o SET rider_id = $1
+       FROM merchants m
+       WHERE o.id = $2 AND o.merchant_id = m.id
+         AND o.status = 'ready' AND o.rider_id IS NULL
+         AND (
+           (m.self_delivery = TRUE AND EXISTS (
+             SELECT 1 FROM merchant_riders mr
+             WHERE mr.merchant_id = m.id AND mr.rider_user_id = $1
+           ))
+           OR
+           (m.self_delivery = FALSE AND EXISTS (
+             SELECT 1 FROM delivery_org_members dm
+             JOIN delivery_orgs d ON d.id = dm.org_id AND d.is_active = TRUE
+             WHERE dm.rider_user_id = $1
+               AND (o.delivery_org_id = dm.org_id OR (o.delivery_org_id IS NULL AND
+                    (jsonb_array_length(m.delivery_org_ids) = 0 OR m.delivery_org_ids ? dm.org_id)))
+           ))
+         )
+       RETURNING o.*`,
       [user.sub, id],
     );
     if (!res.rowCount) {
