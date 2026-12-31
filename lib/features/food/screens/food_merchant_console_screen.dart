@@ -540,6 +540,12 @@ class _FoodMerchantConsoleScreenState
       showBottomNav: false,
       actions: [
         IconButton(
+          tooltip: 'Reports',
+          onPressed: () => context.push(AppRoutes.foodReports),
+          icon: const Icon(Icons.assessment_outlined),
+          color: MaekelColors.food,
+        ),
+        IconButton(
           tooltip: 'Enable order notifications',
           onPressed: _enableOrderNotifications,
           icon: const Icon(Icons.notifications_active_outlined),

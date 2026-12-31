@@ -110,6 +110,10 @@ async function boot() {
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS pickup_lng DOUBLE PRECISION`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_org_id TEXT`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_distance_km NUMERIC(8,3)`,
+    `CREATE INDEX IF NOT EXISTS food_orders_merchant_created_idx
+       ON orders (merchant_id, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS food_orders_delivery_created_idx
+       ON orders (delivery_org_id, created_at DESC)`,
     `CREATE TABLE IF NOT EXISTS merchant_applications (
       id UUID PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -690,6 +694,41 @@ async function boot() {
     );
     const hasMore = res.rows.length > q.limit; const rows = hasMore ? res.rows.slice(0, q.limit) : res.rows; const last = rows.at(-1);
     return { items: rows.map(mapOrder), merchant, next: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
+  });
+
+  app.get('/v1/food/merchant/reports', async (req) => {
+    const user = requireAuth(req);
+    const merchant = await requireOwnedMerchant(user.sub, user.roles);
+    const range = z.object({
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }).parse(req.query ?? {});
+    if (range.from > range.to) {
+      throw new AppError('Start date must be on or before end date', 400, 'invalid_date_range');
+    }
+    const rows = await pool.query(
+      `SELECT id, created_at, status, subtotal_etb, delivery_fee_etb,
+              delivery_distance_km
+       FROM orders
+       WHERE merchant_id = $1
+         AND created_at >= (($2::date)::timestamp AT TIME ZONE 'Africa/Addis_Ababa')
+         AND created_at < ((($3::date + 1)::timestamp) AT TIME ZONE 'Africa/Addis_Ababa')
+       ORDER BY created_at DESC, id DESC`,
+      [merchant.id, range.from, range.to],
+    );
+    return {
+      merchantName: merchant.name,
+      from: range.from,
+      to: range.to,
+      items: rows.rows.map((row) => ({
+        orderId: row.id,
+        createdAt: row.created_at,
+        status: row.status,
+        subtotalEtb: row.subtotal_etb,
+        deliveryFeeEtb: row.delivery_fee_etb,
+        deliveryDistanceKm: row.delivery_distance_km == null ? null : Number(row.delivery_distance_km),
+      })),
+    };
   });
 
   app.get('/v1/food/merchant/menu', async (req) => {

@@ -773,6 +773,48 @@ export function registerPartnerRoutes(
     return { items: res.rows.map((r) => mapOrder(r)) };
   });
 
+  app.get('/v1/food/delivery/reports', async (req) => {
+    const user = requireAuth(req);
+    requireRole(user, [...deliveryOwnerStaff]);
+    const org = (await requireDeliveryOrg(user.sub, user.roles)) as { id: string; name: string };
+    const range = z.object({
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }).parse(req.query ?? {});
+    if (range.from > range.to) {
+      throw new AppError('Start date must be on or before end date', 400, 'invalid_date_range');
+    }
+    const rows = await pool.query(
+      `SELECT o.id, o.created_at, o.status, o.subtotal_etb, o.delivery_fee_etb,
+              o.delivery_distance_km, m.name AS merchant_name
+       FROM orders o
+       JOIN merchants m ON m.id = o.merchant_id AND m.self_delivery = FALSE
+       WHERE o.created_at >= (($2::date)::timestamp AT TIME ZONE 'Africa/Addis_Ababa')
+         AND o.created_at < ((($3::date + 1)::timestamp) AT TIME ZONE 'Africa/Addis_Ababa')
+         AND (
+           o.delivery_org_id = $1
+           OR (o.delivery_org_id IS NULL AND
+             (jsonb_array_length(m.delivery_org_ids) = 0 OR m.delivery_org_ids ? $1))
+         )
+       ORDER BY o.created_at DESC, o.id DESC`,
+      [org.id, range.from, range.to],
+    );
+    return {
+      merchantName: org.name,
+      from: range.from,
+      to: range.to,
+      items: rows.rows.map((row) => ({
+        orderId: row.id,
+        createdAt: row.created_at,
+        status: row.status,
+        subtotalEtb: row.subtotal_etb,
+        deliveryFeeEtb: row.delivery_fee_etb,
+        deliveryDistanceKm: row.delivery_distance_km == null ? null : Number(row.delivery_distance_km),
+        merchantName: row.merchant_name,
+      })),
+    };
+  });
+
   /** Fleet orders that can be reported for customer no-show. */
   app.get('/v1/food/delivery/reportable-orders', async (req) => {
     const user = requireAuth(req);

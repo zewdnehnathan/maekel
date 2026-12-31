@@ -626,6 +626,23 @@ class ApiFoodRepository implements FoodRepository {
     return List.unmodifiable(_merchantOrders);
   }
 
+  @override
+  Future<List<FoodActivityReportRow>> getMerchantActivityReport({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final raw = await _client.get(
+      '/v1/food/merchant/reports',
+      auth: true,
+      query: {'from': _reportDate(from), 'to': _reportDate(to)},
+    ) as Map<String, dynamic>;
+    final merchantName = raw['merchantName'] as String? ?? 'Restaurant';
+    return ((raw['items'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map((row) => _parseReportRow(row, merchantName: merchantName))
+        .toList();
+  }
+
   bool get hasMoreMerchantOrders => _merchantOrdersCursor != null;
   Future<void> loadMoreMerchantOrders() async {
     final cursor = _merchantOrdersCursor;
@@ -1402,6 +1419,23 @@ class ApiFoodRepository implements FoodRepository {
   }
 
   @override
+  Future<List<FoodActivityReportRow>> getDeliveryActivityReport({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final raw = await _client.get(
+      '/v1/food/delivery/reports',
+      auth: true,
+      query: {'from': _reportDate(from), 'to': _reportDate(to)},
+    ) as Map<String, dynamic>;
+    final orgName = raw['merchantName'] as String? ?? 'Delivery company';
+    return ((raw['items'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map((row) => _parseReportRow(row, merchantName: orgName))
+        .toList();
+  }
+
+  @override
   Future<List<FoodOrder>> getDeliveryReportableOrders() async {
     final raw = await _client.get(
       '/v1/food/delivery/reportable-orders',
@@ -1657,4 +1691,22 @@ class ApiFoodRepository implements FoodRepository {
           : _parseMerchant(j['pickupMerchant'] as Map<String, dynamic>),
     );
   }
+
+  FoodActivityReportRow _parseReportRow(
+    Map<String, dynamic> j, {
+    required String merchantName,
+  }) => FoodActivityReportRow(
+    orderId: j['orderId'] as String,
+    createdAt: DateTime.parse(j['createdAt'].toString()),
+    status: OrderStatus.values.byName(j['status'] as String),
+    subtotalEtb: (j['subtotalEtb'] as num).toInt(),
+    deliveryFeeEtb: (j['deliveryFeeEtb'] as num).toInt(),
+    merchantName: j['merchantName'] as String? ?? merchantName,
+    deliveryDistanceKm: (j['deliveryDistanceKm'] as num?)?.toDouble(),
+  );
+
+  String _reportDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 }

@@ -24,6 +24,7 @@ import '../features/food/screens/food_merchant_screen.dart';
 import '../features/food/screens/food_ops_screen.dart';
 import '../features/food/screens/food_order_detail_screen.dart';
 import '../features/food/screens/food_orders_screen.dart';
+import '../features/food/screens/food_reports_screen.dart';
 import '../features/food/screens/food_rider_screen.dart';
 import '../features/food/screens/food_screen.dart';
 import '../features/games/models/board_game_match.dart';
@@ -79,6 +80,7 @@ abstract final class AppRoutes {
   static const foodOps = '/food/ops';
   static const foodApply = '/food/apply';
   static const foodDeliveryConsole = '/food/delivery';
+  static const foodReports = '/food/reports';
 
   static const games = '/games';
   static const brickBreaker = '/games/brick-breaker';
@@ -297,6 +299,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'delivery',
             builder: (context, state) => const FoodDeliveryConsoleScreen(),
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (context, state) => FoodReportsScreen(
+              isDeliveryCompany:
+                  state.uri.queryParameters['kind'] == 'delivery',
+            ),
           ),
           GoRoute(
             path: 'rider',

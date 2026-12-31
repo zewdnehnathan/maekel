@@ -213,6 +213,28 @@ class FoodCart {
   }
 }
 
+class FoodActivityReportRow {
+  const FoodActivityReportRow({
+    required this.orderId,
+    required this.createdAt,
+    required this.status,
+    required this.subtotalEtb,
+    required this.deliveryFeeEtb,
+    required this.merchantName,
+    this.deliveryDistanceKm,
+  });
+
+  final String orderId;
+  final DateTime createdAt;
+  final OrderStatus status;
+  final int subtotalEtb;
+  final int deliveryFeeEtb;
+  final String merchantName;
+  final double? deliveryDistanceKm;
+
+  int get orderTotalEtb => subtotalEtb + deliveryFeeEtb;
+}
+
 class FoodOrder {
   const FoodOrder({
     required this.id,

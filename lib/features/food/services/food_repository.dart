@@ -62,6 +62,10 @@ abstract class FoodRepository {
     required double longitude,
   });
   Future<List<FoodOrder>> getMerchantOrders();
+  Future<List<FoodActivityReportRow>> getMerchantActivityReport({
+    required DateTime from,
+    required DateTime to,
+  });
   Future<List<MenuItem>> getMerchantMenu();
   Future<String> uploadDishPhoto({
     required List<int> bytes,
@@ -157,6 +161,10 @@ abstract class FoodRepository {
   Future<DeliveryMember> addDeliveryMember(String phone);
   Future<void> removeDeliveryMember(String riderUserId);
   Future<List<FoodOrder>> getDeliveryActiveOrders();
+  Future<List<FoodActivityReportRow>> getDeliveryActivityReport({
+    required DateTime from,
+    required DateTime to,
+  });
   Future<List<FoodOrder>> getDeliveryReportableOrders();
   Future<CustomerReport> reportCustomer({
     required String orderId,
@@ -424,6 +432,16 @@ class InMemoryFoodRepository implements FoodRepository {
   final _places = <SavedPlace>[];
   String? _ownerMerchantId;
 
+  FoodActivityReportRow _reportRow(FoodOrder order) => FoodActivityReportRow(
+    orderId: order.id,
+    createdAt: order.createdAt,
+    status: order.status,
+    subtotalEtb: order.subtotalEtb,
+    deliveryFeeEtb: order.deliveryFeeEtb,
+    merchantName: getMerchant(order.merchantId)?.name ?? 'Restaurant',
+    deliveryDistanceKm: order.deliveryDistanceKm,
+  );
+
   @override
   List<SavedPlace> getPlaces() => List.unmodifiable(_places);
 
@@ -548,6 +566,24 @@ class InMemoryFoodRepository implements FoodRepository {
               o.status != OrderStatus.delivered &&
               o.status != OrderStatus.cancelled,
         )
+        .toList();
+  }
+
+  @override
+  Future<List<FoodActivityReportRow>> getMerchantActivityReport({
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final merchantId = _ownerMerchantId;
+    if (merchantId == null) return const [];
+    return _orders
+        .where(
+          (order) =>
+              order.merchantId == merchantId &&
+              !order.createdAt.isBefore(from) &&
+              order.createdAt.isBefore(to.add(const Duration(days: 1))),
+        )
+        .map((order) => _reportRow(order))
         .toList();
   }
 
@@ -908,6 +944,12 @@ class InMemoryFoodRepository implements FoodRepository {
 
   @override
   Future<List<FoodOrder>> getDeliveryActiveOrders() async => const [];
+
+  @override
+  Future<List<FoodActivityReportRow>> getDeliveryActivityReport({
+    required DateTime from,
+    required DateTime to,
+  }) async => const [];
 
   @override
   Future<List<FoodOrder>> getDeliveryReportableOrders() async => const [];

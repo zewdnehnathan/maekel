@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
@@ -148,6 +150,15 @@ class _FoodDeliveryConsoleScreenState
     return FoodShell(
       title: 'Delivery fleet',
       showBottomNav: false,
+      actions: [
+        IconButton(
+          tooltip: 'Reports',
+          onPressed: () =>
+              context.push('${AppRoutes.foodReports}?kind=delivery'),
+          icon: const Icon(Icons.assessment_outlined),
+          color: MaekelColors.food,
+        ),
+      ],
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
