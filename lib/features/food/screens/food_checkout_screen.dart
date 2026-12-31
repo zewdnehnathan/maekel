@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme.dart';
+import '../../../core/location/device_location.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/glass_panel.dart';
 import '../components/food_shell.dart';
@@ -117,9 +118,16 @@ class _FoodCheckoutScreenState extends ConsumerState<FoodCheckoutScreen> {
   }
 
   Future<void> _chooseDeliveryPoint() async {
+    var initialPoint = _deliveryPoint;
+    try {
+      initialPoint = await getDeviceLatLng();
+    } catch (_) {
+      // Keep a saved place's pin as the fallback when location is unavailable.
+    }
+    if (!mounted) return;
     final point = await showDialog<LatLng>(
       context: context,
-      builder: (_) => FoodLocationPickerDialog(initialPoint: _deliveryPoint),
+      builder: (_) => FoodLocationPickerDialog(initialPoint: initialPoint),
     );
     if (!mounted || point == null) return;
     setState(() {
