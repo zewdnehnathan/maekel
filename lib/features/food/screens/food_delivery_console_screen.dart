@@ -158,10 +158,17 @@ class _FoodDeliveryConsoleScreenState
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 78,
+                      width: 104,
                       child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(96, 54),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
                         onPressed: _busy ? null : _addMember,
-                        child: const Text('Add'),
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Add', maxLines: 1, softWrap: false),
+                        ),
                       ),
                     ),
                   ],

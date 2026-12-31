@@ -60,6 +60,8 @@ void main() {
     expect(find.text('DELIVERY PERSONNEL'), findsOneWidget);
     expect(find.text('Rider phone (9 digits)'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);
+    expect(tester.getSize(find.text('Add')).width, greaterThan(20));
+    expect(tester.widget<Text>(find.text('Add')).softWrap, isFalse);
     expect(tester.takeException(), isNull);
 
     await tester.enterText(find.byType(TextField).first, '900000012');
