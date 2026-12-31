@@ -92,6 +92,7 @@ class FoodMerchant {
     this.ownerPhone,
     this.selfDelivery = false,
     this.coverageSubcities = const [],
+    this.deliveryOrgIds = const [],
   });
 
   final String id;
@@ -109,6 +110,7 @@ class FoodMerchant {
   final String? ownerPhone;
   final bool selfDelivery;
   final List<String> coverageSubcities;
+  final List<String> deliveryOrgIds;
 
   bool covers(String pinSubcity) {
     if (coverageSubcities.isEmpty) return subcity == pinSubcity;
@@ -120,6 +122,7 @@ class FoodMerchant {
     String? ownerUserId,
     String? ownerPhone,
     bool? selfDelivery,
+    List<String>? deliveryOrgIds,
     bool clearOwner = false,
   }) {
     return FoodMerchant(
@@ -138,6 +141,7 @@ class FoodMerchant {
       ownerPhone: clearOwner ? null : (ownerPhone ?? this.ownerPhone),
       selfDelivery: selfDelivery ?? this.selfDelivery,
       coverageSubcities: coverageSubcities,
+      deliveryOrgIds: deliveryOrgIds ?? this.deliveryOrgIds,
     );
   }
 }

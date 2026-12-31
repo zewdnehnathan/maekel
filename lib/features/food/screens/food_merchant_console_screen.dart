@@ -32,6 +32,7 @@ class _FoodMerchantConsoleScreenState
   List<FoodOrder> _orders = const [];
   List<MenuItem> _menu = const [];
   List<DeliveryMember> _riders = const [];
+  List<DeliveryOrg> _deliveryPartners = const [];
   final _riderPhone = TextEditingController();
   bool _loading = true;
   bool _busy = false;
@@ -67,11 +68,14 @@ class _FoodMerchantConsoleScreenState
       List<FoodOrder> orders = const [];
       List<MenuItem> menu = const [];
       List<DeliveryMember> riders = const [];
+      List<DeliveryOrg> deliveryPartners = const [];
       if (mine != null) {
         orders = await repo.getMerchantOrders();
         menu = await repo.getMerchantMenu();
         if (mine.selfDelivery) {
           riders = await repo.getMerchantRiders();
+        } else {
+          deliveryPartners = await repo.getDeliveryPartners();
         }
       }
       if (!mounted) return;
@@ -80,6 +84,7 @@ class _FoodMerchantConsoleScreenState
         _orders = orders;
         _menu = menu;
         _riders = riders;
+        _deliveryPartners = deliveryPartners;
         _loading = false;
         if (!silent) _error = null;
       });
@@ -550,6 +555,54 @@ class _FoodMerchantConsoleScreenState
                                       .setSelfDelivery(v);
                                 }),
                         ),
+                        if (!_merchant!.selfDelivery) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'DELIVERY COMPANIES',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _deliveryPartners.isEmpty
+                                ? 'No active delivery companies are available yet.'
+                                : _merchant!.deliveryOrgIds.isEmpty
+                                ? 'No selection: orders go to all active delivery companies.'
+                                : 'Orders go only to the selected companies.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          if (_deliveryPartners.isEmpty)
+                            const SizedBox(height: 8)
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final partner in _deliveryPartners)
+                                  FilterChip(
+                                    label: Text(partner.name),
+                                    selected: _merchant!.deliveryOrgIds
+                                        .contains(partner.id),
+                                    onSelected: _busy
+                                        ? null
+                                        : (selected) => _run(() async {
+                                            final ids = [
+                                              ..._merchant!.deliveryOrgIds,
+                                            ];
+                                            if (selected) {
+                                              ids.add(partner.id);
+                                            } else {
+                                              ids.remove(partner.id);
+                                            }
+                                            await ref
+                                                .read(foodRepositoryProvider)
+                                                .setMerchantDeliveryPartners(
+                                                  ids,
+                                                );
+                                          }),
+                                  ),
+                              ],
+                            ),
+                        ],
                         if (_merchant!.selfDelivery) ...[
                           const SizedBox(height: 8),
                           Text(
@@ -570,19 +623,22 @@ class _FoodMerchantConsoleScreenState
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              FilledButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        final local = _riderPhone.text
-                                            .replaceAll(RegExp(r'\D'), '');
-                                        if (local.length < 9) return;
-                                        await ref
-                                            .read(foodRepositoryProvider)
-                                            .addMerchantRider(local);
-                                        _riderPhone.clear();
-                                      }),
-                                child: const Text('Add'),
+                              SizedBox(
+                                width: 78,
+                                child: FilledButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          final local = _riderPhone.text
+                                              .replaceAll(RegExp(r'\D'), '');
+                                          if (local.length < 9) return;
+                                          await ref
+                                              .read(foodRepositoryProvider)
+                                              .addMerchantRider(local);
+                                          _riderPhone.clear();
+                                        }),
+                                  child: const Text('Add'),
+                                ),
                               ),
                             ],
                           ),

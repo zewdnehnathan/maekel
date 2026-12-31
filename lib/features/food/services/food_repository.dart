@@ -123,6 +123,8 @@ abstract class FoodRepository {
   Future<void> opsRejectApplication(String id, {String note});
 
   Future<FoodMerchant> setSelfDelivery(bool enabled);
+  Future<List<DeliveryOrg>> getDeliveryPartners();
+  Future<FoodMerchant> setMerchantDeliveryPartners(List<String> deliveryOrgIds);
   Future<List<DeliveryMember>> getMerchantRiders();
   Future<DeliveryMember> addMerchantRider(String phone);
   Future<void> removeMerchantRider(String riderUserId);
@@ -755,6 +757,21 @@ class InMemoryFoodRepository implements FoodRepository {
 
   @override
   Future<List<DeliveryMember>> getMerchantRiders() async => const [];
+
+  @override
+  Future<List<DeliveryOrg>> getDeliveryPartners() async => const [
+    DeliveryOrg(id: 'local-org', name: 'Local fleet', ownerUserId: 'local'),
+  ];
+
+  @override
+  Future<FoodMerchant> setMerchantDeliveryPartners(
+    List<String> deliveryOrgIds,
+  ) async {
+    if (_merchants.isEmpty) throw StateError('No merchant');
+    _merchants[0] = _merchants[0].copyWith(deliveryOrgIds: deliveryOrgIds);
+    _notify();
+    return _merchants[0];
+  }
 
   @override
   Future<DeliveryMember> addMerchantRider(String phone) async =>

@@ -102,6 +102,7 @@ async function boot() {
     )`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS owner_phone TEXT`,
     `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS self_delivery BOOLEAN NOT NULL DEFAULT FALSE`,
+    `ALTER TABLE merchants ADD COLUMN IF NOT EXISTS delivery_org_ids JSONB NOT NULL DEFAULT '[]'::jsonb`,
     `CREATE TABLE IF NOT EXISTS merchant_applications (
       id UUID PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -1336,6 +1337,7 @@ type MerchantDto = {
   ownerPhone: string | null;
   selfDelivery: boolean;
   coverageSubcities: string[];
+  deliveryOrgIds: string[];
 };
 
 type OrderDto = {
@@ -1363,6 +1365,10 @@ function mapMerchant(row: Record<string, unknown>): MerchantDto {
   if (Array.isArray(coverageRaw)) {
     coverageSubcities = coverageRaw.map(String);
   }
+  const deliveryOrgRaw = row.delivery_org_ids;
+  const deliveryOrgIds = Array.isArray(deliveryOrgRaw)
+    ? deliveryOrgRaw.map(String)
+    : [];
   return {
     id: row.id as string,
     name: row.name as string,
@@ -1379,6 +1385,7 @@ function mapMerchant(row: Record<string, unknown>): MerchantDto {
     ownerPhone: (row.owner_phone as string | null) ?? null,
     selfDelivery: Boolean(row.self_delivery),
     coverageSubcities,
+    deliveryOrgIds,
   };
 }
 

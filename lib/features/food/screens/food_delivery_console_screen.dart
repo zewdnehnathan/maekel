@@ -101,9 +101,8 @@ class _FoodDeliveryConsoleScreenState
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -118,139 +117,139 @@ class _FoodDeliveryConsoleScreenState
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!))
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          ? Center(child: Text(_error!))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                GlassPanel(
+                  accent: MaekelColors.food,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _org?.name ?? 'Fleet',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      if (_org?.ownerPhone != null)
+                        Text(
+                          _org!.ownerPhone!,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'DELIVERY PERSONNEL',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Row(
                   children: [
-                    GlassPanel(
-                      accent: MaekelColors.food,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _org?.name ?? 'Fleet',
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          if (_org?.ownerPhone != null)
-                            Text(
-                              _org!.ownerPhone!,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'DELIVERY PERSONNEL',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Rider phone (9 digits)',
-                              prefixText: '+251 ',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: _busy ? null : _addMember,
-                          child: const Text('Add'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    for (final m in _members)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(m.phone),
-                        subtitle: Text(m.riderUserId),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  await ref
-                                      .read(foodRepositoryProvider)
-                                      .removeDeliveryMember(m.riderUserId);
-                                  await _load(silent: true);
-                                },
+                    Expanded(
+                      child: TextField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Rider phone (9 digits)',
+                          prefixText: '+251 ',
                         ),
                       ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'ACTIVE DELIVERIES',
-                      style: Theme.of(context).textTheme.labelLarge,
                     ),
-                    const SizedBox(height: 8),
-                    if (_active.isEmpty)
-                      Text(
-                        'No active jobs for your fleet.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: MaekelColors.muted,
-                            ),
-                      )
-                    else
-                      for (final o in _active)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: GlassPanel(
-                            accent: MaekelColors.food,
-                            child: Text(
-                              '${o.id} · ${o.status.name} · ${o.grandTotalEtb} ETB',
-                            ),
-                          ),
-                        ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'REPORT CUSTOMER NO-SHOW',
-                      style: Theme.of(context).textTheme.labelLarge,
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 78,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _addMember,
+                        child: const Text('Add'),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'If the customer disappears at drop-off, report them for Food ops review.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: MaekelColors.muted,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_reportable.isEmpty)
-                      Text(
-                        'No reportable deliveries right now.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: MaekelColors.muted,
-                            ),
-                      )
-                    else
-                      for (final o in _reportable)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: GlassPanel(
-                            accent: MaekelColors.danger,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${o.id.substring(0, 8)} · ${o.status.name} · ${o.grandTotalEtb} ETB',
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _reportNoShow(o.id),
-                                  child: const Text('Report'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                for (final m in _members)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(m.phone),
+                    subtitle: Text(m.riderUserId),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              await ref
+                                  .read(foodRepositoryProvider)
+                                  .removeDeliveryMember(m.riderUserId);
+                              await _load(silent: true);
+                            },
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                Text(
+                  'ACTIVE DELIVERIES',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                if (_active.isEmpty)
+                  Text(
+                    'No active jobs for your fleet.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: MaekelColors.muted),
+                  )
+                else
+                  for (final o in _active)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GlassPanel(
+                        accent: MaekelColors.food,
+                        child: Text(
+                          '${o.id} · ${o.status.name} · ${o.grandTotalEtb} ETB',
+                        ),
+                      ),
+                    ),
+                const SizedBox(height: 18),
+                Text(
+                  'REPORT CUSTOMER NO-SHOW',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'If the customer disappears at drop-off, report them for Food ops review.',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: MaekelColors.muted),
+                ),
+                const SizedBox(height: 8),
+                if (_reportable.isEmpty)
+                  Text(
+                    'No reportable deliveries right now.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: MaekelColors.muted),
+                  )
+                else
+                  for (final o in _reportable)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GlassPanel(
+                        accent: MaekelColors.danger,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${o.id.substring(0, 8)} · ${o.status.name} · ${o.grandTotalEtb} ETB',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _reportNoShow(o.id),
+                              child: const Text('Report'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
+            ),
     );
   }
 
@@ -284,10 +283,9 @@ class _FoodDeliveryConsoleScreenState
     if (note == null) return;
     setState(() => _busy = true);
     try {
-      await ref.read(foodRepositoryProvider).reportCustomer(
-            orderId: orderId,
-            note: note.isEmpty ? null : note,
-          );
+      await ref
+          .read(foodRepositoryProvider)
+          .reportCustomer(orderId: orderId, note: note.isEmpty ? null : note);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Report sent to Food ops')),
@@ -296,9 +294,8 @@ class _FoodDeliveryConsoleScreenState
       await _load(silent: true);
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

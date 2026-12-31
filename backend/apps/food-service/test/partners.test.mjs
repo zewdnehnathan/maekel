@@ -16,8 +16,14 @@ async function fixture(t, { kind = 'restaurant', failGrant = false } = {}) {
     if (sql.includes('role_grants') && failGrant) throw new Error('Identity unavailable');
     return { rowCount: 1, rows: [{ id: ownerId, phone_e164: '+251911111111' }] };
   });
-  const query = async (sql) => {
+  const query = async (sql, params = []) => {
     statements.push(sql);
+    if (sql.includes('FROM delivery_orgs WHERE is_active = TRUE AND id = ANY')) {
+      const ids = Array.isArray(params[0]) ? params[0] : [];
+      return { rowCount: ids.length, rows: ids.map(id => ({ id })) };
+    }
+    if (sql.includes('SELECT id FROM merchants WHERE owner_user_id') && sql.includes('LIMIT 1'))
+      return { rowCount: 1, rows: [{ id: 'merchant-id' }] };
     if (sql.includes('SELECT * FROM merchant_applications'))
       return { rowCount: 1, rows: [{ ...application, kind }] };
     if (sql.includes('SELECT id FROM')) return { rowCount: 0, rows: [] };
@@ -32,12 +38,23 @@ async function fixture(t, { kind = 'restaurant', failGrant = false } = {}) {
   registerPartnerRoutes(server, pool, { mapMerchant: row => row, mapOrder: row => row,
     publicApiBase: '', extensionForMime: () => '.jpg' });
   t.after(() => server.close());
-  const request = (url, roles = ['food_ops'], payload = {}) => server.inject({
-    method: 'POST', url, payload,
+  const request = (url, roles = ['food_ops'], payload = {}, method = 'POST') => server.inject({
+    method, url, payload,
     headers: { authorization: `Bearer ${signAccessToken({ sub: ownerId, phone: '+251911111111', roles })}` },
   });
   return { request, statements };
 }
+
+test('restaurant can select multiple active delivery companies or clear to all', async t => {
+  const { request, statements } = await fixture(t);
+  const response = await request('/v1/food/merchant/delivery-partners',
+    ['food_merchant'], { deliveryOrgIds: ['fleet-a', 'fleet-b', 'fleet-a'] }, 'PATCH');
+  assert.equal(response.statusCode, 200, response.body);
+  assert.ok(statements.some(sql => sql.includes('delivery_org_ids = $2::jsonb')));
+  const clear = await request('/v1/food/merchant/delivery-partners',
+    ['food_merchant'], { deliveryOrgIds: [] }, 'PATCH');
+  assert.equal(clear.statusCode, 200, clear.body);
+});
 
 for (const kind of ['restaurant', 'delivery_org']) {
   test(`food ops can approve ${kind} applications`, async t => {

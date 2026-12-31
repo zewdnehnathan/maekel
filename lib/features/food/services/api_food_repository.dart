@@ -1168,6 +1168,40 @@ class ApiFoodRepository implements FoodRepository {
   }
 
   @override
+  Future<List<DeliveryOrg>> getDeliveryPartners() async {
+    final raw = await _client.get(
+      '/v1/food/merchant/delivery-partners',
+      auth: true,
+    );
+    return ((raw as Map)['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(
+          (item) => DeliveryOrg(
+            id: item['id'] as String,
+            name: item['name'] as String,
+            ownerUserId: '',
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<FoodMerchant> setMerchantDeliveryPartners(
+    List<String> deliveryOrgIds,
+  ) async {
+    final raw = await _client.patch(
+      '/v1/food/merchant/delivery-partners',
+      auth: true,
+      body: {'deliveryOrgIds': deliveryOrgIds},
+    ) as Map<String, dynamic>;
+    final merchant = _parseMerchant(raw);
+    final index = _merchants.indexWhere((item) => item.id == merchant.id);
+    if (index >= 0) _merchants[index] = merchant;
+    _notify();
+    return merchant;
+  }
+
+  @override
   Future<List<DeliveryMember>> getMerchantRiders() async {
     final raw = await _client.get('/v1/food/merchant/riders', auth: true);
     return ((raw as Map)['items'] as List)
@@ -1401,6 +1435,7 @@ class ApiFoodRepository implements FoodRepository {
       ownerPhone: j['ownerPhone'] as String?,
       selfDelivery: j['selfDelivery'] as bool? ?? false,
       coverageSubcities: coverage,
+      deliveryOrgIds: (j['deliveryOrgIds'] as List? ?? const []).cast<String>(),
     );
   }
 

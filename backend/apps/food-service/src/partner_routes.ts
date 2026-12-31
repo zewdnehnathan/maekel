@@ -503,6 +503,41 @@ export function registerPartnerRoutes(
     return requireDeliveryOrg(user.sub, user.roles);
   });
 
+  app.get('/v1/food/merchant/delivery-partners', async (req) => {
+    const user = requireAuth(req);
+    const owned = await pool.query(
+      'SELECT id FROM merchants WHERE owner_user_id = $1 LIMIT 1', [user.sub],
+    );
+    if (!owned.rowCount) throw new AppError('No restaurant linked', 403, 'no_merchant');
+    const res = await pool.query(
+      `SELECT id, name FROM delivery_orgs WHERE is_active = TRUE ORDER BY name`,
+    );
+    return { items: res.rows.map(row => ({ id: row.id, name: row.name })) };
+  });
+
+  app.patch('/v1/food/merchant/delivery-partners', async (req) => {
+    const user = requireAuth(req);
+    const body = z.object({ deliveryOrgIds: z.array(z.string().min(1)).max(50) }).parse(req.body ?? {});
+    const ids = [...new Set(body.deliveryOrgIds)];
+    const owned = await pool.query(
+      'SELECT id FROM merchants WHERE owner_user_id = $1 LIMIT 1', [user.sub],
+    );
+    if (!owned.rowCount) throw new AppError('No restaurant linked', 403, 'no_merchant');
+    if (ids.length) {
+      const valid = await pool.query(
+        'SELECT id FROM delivery_orgs WHERE is_active = TRUE AND id = ANY($1::text[])', [ids],
+      );
+      if (valid.rowCount !== ids.length) {
+        throw new AppError('One or more delivery companies are unavailable', 400, 'invalid_delivery_org');
+      }
+    }
+    const res = await pool.query(
+      `UPDATE merchants SET delivery_org_ids = $2::jsonb WHERE id = $1 RETURNING *`,
+      [owned.rows[0].id, JSON.stringify(ids)],
+    );
+    return mapMerchant(res.rows[0]);
+  });
+
   app.get('/v1/food/delivery/members', async (req) => {
     const user = requireAuth(req);
     requireRole(user, [...deliveryOwnerStaff]);
@@ -564,8 +599,11 @@ export function registerPartnerRoutes(
     };
     const res = await pool.query(
       `SELECT o.* FROM orders o
+       JOIN merchants merchant ON merchant.id = o.merchant_id
        JOIN delivery_org_members m ON m.rider_user_id = o.rider_id
-       WHERE m.org_id = $1
+       WHERE m.org_id = $1 AND merchant.self_delivery = FALSE
+         AND (jsonb_array_length(merchant.delivery_org_ids) = 0
+              OR merchant.delivery_org_ids ? $1)
          AND o.status IN ('ready','pickedUp','onTheWay')
        ORDER BY o.created_at DESC`,
       [org.id],
@@ -582,8 +620,11 @@ export function registerPartnerRoutes(
     };
     const res = await pool.query(
       `SELECT o.* FROM orders o
+       JOIN merchants merchant ON merchant.id = o.merchant_id
        JOIN delivery_org_members m ON m.rider_user_id = o.rider_id
-       WHERE m.org_id = $1
+       WHERE m.org_id = $1 AND merchant.self_delivery = FALSE
+         AND (jsonb_array_length(merchant.delivery_org_ids) = 0
+              OR merchant.delivery_org_ids ? $1)
          AND (
            o.status IN ('pickedUp','onTheWay')
            OR (o.status IN ('delivered','cancelled')
@@ -867,7 +908,13 @@ export async function listAvailableJobsForRider(
            WHERE mr.merchant_id = m.id AND mr.rider_user_id = $1
          ))
          OR
-         (m.self_delivery = FALSE)
+         (m.self_delivery = FALSE AND EXISTS (
+           SELECT 1 FROM delivery_org_members dm
+           JOIN delivery_orgs d ON d.id = dm.org_id AND d.is_active = TRUE
+           WHERE dm.rider_user_id = $1
+             AND (jsonb_array_length(m.delivery_org_ids) = 0
+                  OR m.delivery_org_ids ? dm.org_id)
+         ))
        )
      ORDER BY o.created_at ASC, o.id ASC LIMIT $${params.length}`,
     params,
@@ -887,7 +934,7 @@ export async function assertRiderCanClaim(
   riderUserId: string,
 ): Promise<void> {
   const res = await pool.query(
-    `SELECT m.self_delivery, m.id AS merchant_id
+    `SELECT m.self_delivery, m.id AS merchant_id, m.delivery_org_ids
      FROM orders o
      JOIN merchants m ON m.id = o.merchant_id
      WHERE o.id = $1`,
@@ -906,6 +953,18 @@ export async function assertRiderCanClaim(
         403,
         'self_delivery_only',
       );
+    }
+  } else {
+    const allowed = await pool.query(
+      `SELECT 1 FROM delivery_org_members dm
+       JOIN delivery_orgs d ON d.id = dm.org_id AND d.is_active = TRUE
+       WHERE dm.rider_user_id = $2
+         AND (jsonb_array_length($3::jsonb) = 0 OR $3::jsonb ? dm.org_id)
+       LIMIT 1`,
+      [orderId, riderUserId, JSON.stringify(res.rows[0].delivery_org_ids ?? [])],
+    );
+    if (!allowed.rowCount) {
+      throw new AppError('This order is not assigned to your delivery company', 403, 'delivery_company_not_selected');
     }
   }
 }
