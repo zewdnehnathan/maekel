@@ -51,6 +51,25 @@ Every new user also gets defaults: `ride_passenger`, `food_customer`, `market_bu
 
 Ride **driver mode** is available to any signed-in user, but they start **unapproved**. Grant `ride_ops` (or use bootstrap admin) → Ride ops → **Approve**, then the driver can go Online. Use customer #1 or #7 as the test driver.
 
+## 2.1 Extra regular QA accounts (provisioned)
+
+These ten accounts were created on the live QA identity service by signing in with mock OTP `555555`. Each is active and has the normal user roles only: `ride_passenger`, `food_customer`, `market_buyer`, `market_seller`, `events_attendee`, and `events_organizer`. None has a staff or operations role. Use separate browser sessions when testing multiple accounts at once.
+
+| # | Local number | E.164 | Roles | Suggested use |
+|---|--------------|-------|-------|---------------|
+| 11 | `900000011` | `+251900000011` | Regular user defaults | Extra Food / Market customer |
+| 12 | `900000012` | `+251900000012` | Regular user defaults | Extra Food / Market customer |
+| 13 | `900000013` | `+251900000013` | Regular user defaults | Extra Food / Market customer |
+| 14 | `900000014` | `+251900000014` | Regular user defaults | Extra Food / Market customer |
+| 15 | `900000015` | `+251900000015` | Regular user defaults | Extra Food / Market customer |
+| 16 | `900000016` | `+251900000016` | Regular user defaults | Extra Food / Market customer |
+| 17 | `900000017` | `+251900000017` | Regular user defaults | Extra Food / Market customer |
+| 18 | `900000018` | `+251900000018` | Regular user defaults | Extra Food / Market customer |
+| 19 | `900000019` | `+251900000019` | Regular user defaults | Extra Food / Market customer |
+| 20 | `900000020` | `+251900000020` | Regular user defaults | Extra Food / Market customer |
+
+Sign in with the local number and OTP `555555`. These are QA identities in the shared QA database; staff roles can be granted later from **Staff** if a test needs one.
+
 ---
 
 ## 3. How to create each account
